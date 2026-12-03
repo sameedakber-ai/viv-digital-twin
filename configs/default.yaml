@@ -43,10 +43,11 @@ mesh:
     fine: 1.4
 
 time:
-  production: base
+  production: half        # dt = 0.02 failed the free-vibration time-step check (docs/DECISIONS.md)
   levels:                 # fixed time step, units of D/U; must divide protocol.sample_interval
     base: 0.02
     half: 0.01
+    quarter: 0.005
 
 solver:
   ddt_scheme: backward
@@ -99,14 +100,15 @@ sampling:
     - [8.0, -1.0]
 
 cases:
-  train_ur: [3.0, 3.8, 4.4, 4.8, 5.1, 5.4, 5.7, 6.0, 6.5, 7.3, 8.4, 10.0]
+  # downscaling step 3: 8 training values (12 planned: 3.0 3.8 4.4 4.8 5.1 5.4 5.7 6.0 6.5 7.3 8.4 10.0)
+  train_ur: [3.0, 4.4, 4.8, 5.1, 5.4, 6.0, 7.3, 10.0]
   interp_ur: [4.6, 5.55, 6.25, 7.8]
   extrap_ur: [2.6, 11.0]
   truth:
     # cycles are converted to time with the nominal fixed-cylinder period 1 / St_ref
-    T1: {kind: constant, ur: 5.55, record_cycles: 60}
-    T2: {kind: step, ur: 4.0, ur_after: 5.85, pre_cycles: 15, post_cycles: 45}
-    T3: {kind: ramp, ur: 4.0, ur_after: 7.0, pre_cycles: 10, ramp_cycles: 40, post_cycles: 10}
+    T1: {kind: constant, ur: 5.55, record_cycles: 45}
+    T2: {kind: step, ur: 4.0, ur_after: 5.85, pre_cycles: 12, post_cycles: 30}
+    T3: {kind: ramp, ur: 4.0, ur_after: 7.0, pre_cycles: 8, ramp_cycles: 30, post_cycles: 8}
   ramp_update_time: 1.5   # stiffness update interval of the T3 staircase
 
 verification:
@@ -120,9 +122,9 @@ verification:
   CD_tol: 0.05
   CL_rms_tol: 0.05
   fsi_ur: 5.4             # lock-in case for the free-vibration mesh and time-step check
-  mesh_pair: [medium, fine]     # mesh check at the `half` time step
-  time_pair: [base, half]       # time-step check on the production mesh
-  check_time_level: half
+  mesh_pair: [medium, fine]     # mesh check at the production time step
+  time_pair: [half, quarter]    # time-step check on the production mesh
+  check_time_level: quarter
   check_record_cycles: 12       # recording length of the free-vibration check runs
   mesh_St_tol: 0.01
   mesh_CD_tol: 0.02

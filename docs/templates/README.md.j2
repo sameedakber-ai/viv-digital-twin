@@ -1,0 +1,87 @@
+# A digital twin of vortex-induced vibration
+
+A 2D CFD model of an elastically mounted cylinder (OpenFOAM, two-way fluid-structure coupling) generates training data for deep-learning reduced-order models (POD-LSTM, CAE-LSTM) and a linear DMD baseline. An ensemble Kalman filter wraps the better model into a digital twin that assimilates sparse noisy sensors, tracks an unknown and changing reduced velocity and reconstructs the wake, with checked uncertainty.
+
+<!-- Generated from docs/templates/README.md.j2 by `make report`; edit the template, not this file. -->
+
+## Motivation
+
+Deep-learning reduced-order models (DL-ROMs) predict unsteady flow and fluid-structure interaction orders of magnitude faster than CFD. Run on their own predictions, they drift: phase and amplitude errors grow over long rollouts. They also cannot see a change in the real system, such as a new flow speed. A digital twin needs a model that is corrected by measurements, estimates the operating condition and reports how uncertain it is. This repository tests that idea on a small, fully controlled problem: vortex-induced vibration (VIV) of a cylinder at a Reynolds number of 100.
+
+## Headline result
+
+![Twin on the step change T2](results/figures/fig5_e2_t2.png)
+
+*T2: the reduced velocity steps from {{ s.e2.T2.ur0 | f(2) }} into the lock-in band. Truth (synthetic: a CFD run no model saw), the open-loop ROM that keeps the initial Ur, and the EnKF twin with 90 % bands.*
+
+{% include_gates %}
+
+## Findings
+
+{% include_findings %}
+
+## What was done
+
+1. **CFD (E0).** OpenFOAM 12, laminar, Re = U D / nu = {{ s.config.Re | f(0) }}. The cylinder moves only across the stream on a linear spring: mass ratio m* = m / (rho pi D^2 / 4) = {{ s.config.m_star | f(0) }}, damping ratio zeta = {{ s.config.zeta | f(0) }}. The reduced velocity Ur = U / (f_n D), with f_n the natural frequency in vacuum, is varied by the spring stiffness. Verified against fixed-cylinder benchmarks, with mesh and time-step checks on a fixed and a freely vibrating cylinder.
+2. **Data.** Training runs at {{ s.config.train_ur | length }} values of Ur, {{ s.config.interp_ur | length }} interpolation and {{ s.config.extrap_ur | length }} extrapolation test runs, and three twin truth runs (constant Ur, a step and a ramp). Vorticity, u and v are sampled every {{ s.config.sample_interval }} D/U on a grid that moves with the cylinder.
+3. **ROMs (E1).** DMD, POD-LSTM and CAE-LSTM, trained with teacher forcing and then rollout training, judged on closed-loop rollouts from a common warm-up.
+4. **Twin (E2).** A stochastic EnKF written in NumPy. Each member carries its own ROM state including the LSTM memory; Ur is part of the estimated state. Inflation is tuned on a training run only.
+
+Details: [docs/METHODS.md](docs/METHODS.md). Every choice and deviation: [docs/DECISIONS.md](docs/DECISIONS.md). Code tour: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md). All numbers: [docs/RESULTS_SUMMARY.md](docs/RESULTS_SUMMARY.md).
+
+## Reproduce
+
+Prerequisites: Linux, [uv](https://docs.astral.sh/uv/), and for new CFD runs OpenFOAM 12 (openfoam.org). Trained weights are in `data/models/`; the sampled CFD arrays are a release asset.
+
+```bash
+make data      # download the sampled CFD arrays (needed for make all)
+make all       # E0, campaign (cached), E1, E2, report
+make report    # figures, results/summary.json, README and RESULTS_SUMMARY
+make test      # unit and integration tests (no OpenFOAM)
+```
+
+Measured run times on one laptop CPU (Intel i7-6820HQ, 2 cores, 3 concurrent runs):
+
+{% include_runtimes %}
+
+## Limitations
+
+- 2D laminar flow at Re = 100: no turbulence and no three-dimensional wake.
+- One degree of freedom (transverse motion only).
+- Synthetic sensors with white Gaussian noise; the twin's truth is a CFD run with the same mesh, solver and sampling as the training data, so there is no model-form error between twin and truth apart from the ROM's own.
+- The flow speed change of T2 and T3 is realised as a stiffness change at fixed Re (see DECISIONS).
+- The body-frame sampling simplification: fields are interpolated at points that move with the cylinder; the frame is non-inertial.
+- Extrapolation outside the training range of Ur is weak.
+- The mesh was checked at a limited number of points (one fixed-cylinder case and one free-vibration case in lock-in).
+- 5 % blockage, as specified; it raises the force coefficients above unconfined benchmark values.
+
+## Next steps
+
+- Higher Reynolds numbers with turbulence models or LES.
+- Two degrees of freedom and 3D flow.
+- Real sensor data from a towing tank or the field.
+- Physics-guided or graph-based ROMs on unstructured meshes.
+- Twins of marine structures and propellers.
+- Control using the twin.
+
+## References
+
+- Akber, S., DeGroot, C.T. and Siddiqui, K. (2023). Numerical investigation of thermo-fluid behaviour in a channel with PCM-filled columns. International Journal of Thermal Sciences 191, 108354. https://doi.org/10.1016/j.ijthermalsci.2023.108354
+- Bengio, S., Vinyals, O., Jaitly, N. and Shazeer, N. (2015). Scheduled sampling for sequence prediction with recurrent neural networks. Advances in Neural Information Processing Systems 28.
+- Bukka, S.R., Gupta, R., Magee, A.R. and Jaiman, R.K. (2021). Assessment of unsteady flow predictions using hybrid deep learning based reduced-order models. Physics of Fluids 33, 013601. https://doi.org/10.1063/5.0030137
+- Evensen, G. (2009). Data Assimilation: The Ensemble Kalman Filter, 2nd ed. Springer. https://doi.org/10.1007/978-3-642-03711-5
+- Facchinetti, M.L., de Langre, E. and Biolley, F. (2004). Coupling of structure and wake oscillators in vortex-induced vibrations. Journal of Fluids and Structures 19, 123-140. https://doi.org/10.1016/j.jfluidstructs.2003.12.004
+- Gupta, R. and Jaiman, R.K. (2022). A hybrid partitioned deep learning methodology for moving interface and fluid-structure interaction. Computers and Fluids 233, 105239. https://doi.org/10.1016/j.compfluid.2021.105239
+- Hochreiter, S. and Schmidhuber, J. (1997). Long short-term memory. Neural Computation 9, 1735-1780. https://doi.org/10.1162/neco.1997.9.8.1735
+- Khalak, A. and Williamson, C.H.K. (1999). Motions, forces and mode transitions in vortex-induced vibrations at low mass-damping. Journal of Fluids and Structures 13, 813-851. https://doi.org/10.1006/jfls.1999.0236
+- Leontini, J.S., Thompson, M.C. and Hourigan, K. (2006). The beginning of branching behaviour of vortex-induced vibration during two-dimensional flow. Journal of Fluids and Structures 22, 857-864. https://doi.org/10.1016/j.jfluidstructs.2006.04.003
+- Menon, K. and Mittal, R. (2021). On the initiation and sustenance of flow-induced vibration of cylinders: insights from force partitioning. Journal of Fluid Mechanics 907, A37. https://doi.org/10.1017/jfm.2020.854
+- Placzek, A., Sigrist, J.-F. and Hamdouni, A. (2009). Numerical simulation of an oscillating cylinder in a cross-flow at low Reynolds number: forced and free oscillations. Computers and Fluids 38, 80-100. https://doi.org/10.1016/j.compfluid.2008.01.007
+- Qu, L., Norberg, C., Davidson, L., Peng, S.-H. and Wang, F. (2013). Quantitative numerical analysis of flow past a circular cylinder at Reynolds number between 50 and 200. Journal of Fluids and Structures 39, 347-370. https://doi.org/10.1016/j.jfluidstructs.2013.02.007
+- Schmid, P.J. (2010). Dynamic mode decomposition of numerical and experimental data. Journal of Fluid Mechanics 656, 5-28. https://doi.org/10.1017/S0022112010001217
+- Singh, S.P. and Mittal, S. (2005). Vortex-induced oscillations at low Reynolds numbers: hysteresis and vortex-shedding modes. Journal of Fluids and Structures 20, 1085-1104. https://doi.org/10.1016/j.jfluidstructs.2005.05.011
+- Tu, J.H., Rowley, C.W., Luchtenburg, D.M., Brunton, S.L. and Kutz, J.N. (2014). On dynamic mode decomposition: theory and applications. Journal of Computational Dynamics 1, 391-421. https://doi.org/10.3934/jcd.2014.1.391
+- Williamson, C.H.K. (1988). Defining a universal and continuous Strouhal-Reynolds number relationship for the laminar vortex shedding of a circular cylinder. Physics of Fluids 31, 2742-2744. https://doi.org/10.1063/1.866978
+- Williamson, C.H.K. (1996). Vortex dynamics in the cylinder wake. Annual Review of Fluid Mechanics 28, 477-539. https://doi.org/10.1146/annurev.fl.28.010196.002401
+
+<!-- Acknowledgements and tooling note: to be written by the author -->

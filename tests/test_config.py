@@ -9,7 +9,7 @@ from vdt.config import load_config, validate
 def test_default_config_loads() -> None:
     cfg = load_config(REPO / "configs" / "default.yaml")
     assert cfg.flow.nu == pytest.approx(0.01)
-    assert len(cfg.cases.train_ur) == 12
+    assert len(cfg.cases.train_ur) == 8
     assert len(cfg.cases.interp_ur) == 4
     assert len(cfg.cases.extrap_ur) == 2
 

@@ -30,27 +30,29 @@ def specs(cfg: Config, sim: Any) -> dict[str, Any]:
     prod_m, prod_t = cfg.mesh.production, cfg.time.production
     fine_m = v.mesh_pair[1]
     chk_t = v.check_time_level
+    # mesh check: finer mesh at the production time step;
+    # time check: smaller time step on the production mesh
     fixed = {
         "production": sim.fixed_spec(prod_m, prod_t),
         "time": sim.fixed_spec(prod_m, chk_t),
-        "mesh": sim.fixed_spec(fine_m, chk_t),
+        "mesh": sim.fixed_spec(fine_m, prod_t),
     }
-    lab = f"train_ur{v.fsi_ur:.2f}"
     rec = round(v.check_record_cycles / v.St_ref / cfg.protocol.sample_interval)
     rec_t = rec * cfg.protocol.sample_interval
-    # the production run is the training run at this Ur (full recording); the checks
-    # record a shorter settled window, which is enough for A/D, f and CD
+    # all three free-vibration checks record the same short settled window, which is
+    # enough for A/D, f and mean CD
     free = {
-        "production": free_spec(cfg, lab, v.fsi_ur),
+        "production": free_spec(
+            cfg, f"e0_ur{v.fsi_ur:.2f}_dt_{prod_t}", v.fsi_ur, record_time=rec_t
+        ),
         "time": free_spec(
             cfg, f"e0_ur{v.fsi_ur:.2f}_dt_{chk_t}", v.fsi_ur, time=chk_t, record_time=rec_t
         ),
         "mesh": free_spec(
             cfg,
-            f"e0_ur{v.fsi_ur:.2f}_{fine_m}_{chk_t}",
+            f"e0_ur{v.fsi_ur:.2f}_{fine_m}_{prod_t}",
             v.fsi_ur,
             mesh=fine_m,
-            time=chk_t,
             record_time=rec_t,
         ),
     }
@@ -100,12 +102,12 @@ def analyse(cfg: Config, paths: Paths, sim: Any, sp: dict[str, Any]) -> dict[str
 
     fixed_keys = {"St": v.mesh_St_tol, "CD_mean": v.mesh_CD_tol}
     free_keys = {"f": v.mesh_St_tol, "CD_mean": v.mesh_CD_tol, "A_mean": v.mesh_A_tol}
-    # mesh check: production mesh vs finer mesh, both at the check time step
-    # time check: production dt vs check dt, both on the production mesh
+    # mesh check: production vs finer mesh, both at the production time step
+    # time check: production vs smaller time step, both on the production mesh
     checks = {
-        "fixed_mesh": pair(fx["time"].stats, fx["mesh"].stats, fixed_keys),
+        "fixed_mesh": pair(fx["production"].stats, fx["mesh"].stats, fixed_keys),
         "fixed_time": pair(fx["production"].stats, fx["time"].stats, fixed_keys),
-        "free_mesh": pair(fr["time"].stats, fr["mesh"].stats, free_keys),
+        "free_mesh": pair(fr["production"].stats, fr["mesh"].stats, free_keys),
         "free_time": pair(fr["production"].stats, fr["time"].stats, free_keys),
     }
     mq_path = paths.results / "e0_mesh_quality.json"

@@ -49,7 +49,9 @@ def main() -> None:
     sim = make_simulator(cfg, paths)
     e0 = e0_specs(cfg, sim)
     camp = campaign_specs(cfg)
-    order = [e0["free"]["mesh"]]
+    # E0 first (fixed cylinders, then the free-vibration checks), then the campaign
+    order = [e0["fixed"]["time"], e0["fixed"]["mesh"], e0["free"]["production"]]
+    order += [e0["free"]["mesh"], e0["free"]["time"]]
     # training runs spread over the range first, then truth, interpolation, extrapolation
     train = sorted(camp["train"], key=lambda s: abs(s.ur - 5.4))
     order += train + camp["truth"] + camp["interp"] + camp["extrap"]
@@ -95,7 +97,7 @@ def main() -> None:
                 if str(sim.case_dir(s)) in active:
                     continue
                 init = sim.fixed_spec(s.mesh, s.time)
-                if sim.cache.get(sim.cache_key(init)) is None:
+                if s.kind != "fixed" and sim.cache.get(sim.cache_key(init)) is None:
                     continue
                 t = threading.Thread(target=work, args=(s,), daemon=False)
                 t.start()

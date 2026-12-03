@@ -19,3 +19,9 @@ runs/
 
 # Brief used to set up the project (kept out of the repository)
 BRIEF.md
+
+# Sampled CFD arrays are a release asset (scripts/fetch_data.py); summaries are tracked
+data/cfd/*.npz
+data/cfd_*/
+data/models_*/
+results/analytic/

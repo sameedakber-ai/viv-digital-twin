@@ -81,7 +81,24 @@ downscaling step, in the order they were made. Numbers live in
   0.6 %). The coarse mesh is therefore not admissible and downscaling step 1
   (coarsen the mesh) cannot be applied. Production moved to the medium mesh;
   the mesh check is now medium against fine (46 608 cells).
-- Free-vibration check runs (time step and mesh) record 12 settled cycles
+- Time step on the medium mesh, fixed cylinder: dt = 0.02 against 0.01 changed
+  St by 0.36 % and mean CD by 0.5 % (within limits). Free cylinder at
+  Ur = 5.4: with dt = 0.01 the response settled at A/D = 0.595; with dt = 0.02
+  it hovered near 0.48 with visible cycle-to-cycle variation, a change of about
+  19 %. The maximum Courant number at that amplitude is about 2.4 with
+  dt = 0.02. Production therefore uses dt = 0.01 D/U, and the time-step check
+  compares 0.01 with 0.005. A training run already started at dt = 0.02 was
+  discarded. The level names (`base` 0.02, `half` 0.01, `quarter` 0.005) were
+  kept so that finished runs keep their cache keys.
+- Cost consequence: one free-vibration run on the medium mesh at dt = 0.01
+  takes about 85 minutes of wall time with three runs sharing two physical
+  cores, above the 45-minute target. Downscaling step 1 is excluded by the
+  mesh check, step 2 would invalidate the cache (below), so step 3 is applied:
+  8 training values of Ur instead of 12 (3.0, 4.4, 4.8, 5.1, 5.4, 6.0, 7.3,
+  10.0; dropped 3.8, 5.7, 6.5, 8.4). The truth runs were shortened before they
+  were run: T1 45 cycles (60 planned), T2 12 + 30 cycles (15 + 45), T3 8 + 30
+  + 8 cycles (10 + 40 + 10).
+- The free-vibration check runs record 12 settled cycles
   instead of 42: enough for A/D, f and mean CD, at a fraction of the cost.
 - Downscaling step 2 (record 40 instead of 42 cycles) was not applied: the
   protocol section is part of every cache key, so the change would have
