@@ -1,0 +1,111 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Rendered from a Jinja2 template by vdt (OpenFOAM 12, openfoam.org).
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      controlDict;
+}
+
+application     foamRun;
+solver          incompressibleFluid;
+
+startFrom       latestTime;
+startTime       0;
+stopAt          endTime;
+endTime         {{ "%.10g"|format(end_time) }};
+deltaT          {{ "%.10g"|format(dt) }};
+adjustTimeStep  no;
+
+writeControl    runTime;
+writeInterval   {{ "%.10g"|format(write_interval) }};
+purgeWrite      2;
+writeFormat     binary;
+writePrecision  14;
+writeCompression off;
+timeFormat      general;
+timePrecision   10;
+runTimeModifiable false;
+
+functions
+{
+    forceCoeffs
+    {
+        type            forceCoeffs;
+        libs            ("libforces.so");
+        writeControl    timeStep;
+        writeInterval   1;
+        patches         (cylinder);
+        rho             rhoInf;
+        rhoInf          1;
+        magUInf         {{ "%.10g"|format(u_ref) }};
+        lRef            1;
+        Aref            {{ "%.10g"|format(mesh.depth) }};
+        CofR            (0 0 0);
+        liftDir         (0 1 0);
+        dragDir         (1 0 0);
+        pitchAxis       (0 0 1);
+    }
+{% if moving %}
+
+    motionState
+    {
+        type            sixDoFRigidBodyState;
+        libs            ("libsixDoFRigidBodyState.so");
+        writeControl    timeStep;
+        writeInterval   1;
+    }
+{% endif %}
+{% if record %}
+
+    surfaceProbes
+    {
+        type            probes;
+        libs            ("libsampling.so");
+        writeControl    runTime;
+        writeInterval   {{ "%.10g"|format(sample_interval) }};
+        // cell values that move with the mesh; the cells next to the wall move rigidly with the cylinder
+        fixedLocations  {{ "false" if moving else "true" }};
+        interpolationScheme cell;
+        fields          (p);
+        probeLocations
+        (
+{% for pt in surface_probes %}
+            ({{ "%.10g"|format(pt[0]) }} {{ "%.10g"|format(pt[1]) }} {{ "%.10g"|format(mesh.depth / 2) }})
+{% endfor %}
+        );
+    }
+
+    vorticity
+    {
+        type            vorticity;
+        libs            ("libfieldFunctionObjects.so");
+        executeControl  runTime;
+        executeInterval {{ "%.10g"|format(sample_interval) }};
+        writeControl    none;
+    }
+
+    fieldGrid
+    {
+        type            sets;
+        libs            ("libsampling.so");
+        writeControl    runTime;
+        writeInterval   {{ "%.10g"|format(sample_interval) }};
+        interpolationScheme cellPoint;
+        setFormat       raw;
+        fields          (p U vorticity);
+        sets
+        (
+            grid
+            {
+                type    points;
+                axis    xyz;
+                ordered yes;
+                // lab-frame grid, row by row (x fastest); rendered from the sampling config
+                points  #include "gridPoints";
+            }
+        );
+    }
+{% endif %}
+}

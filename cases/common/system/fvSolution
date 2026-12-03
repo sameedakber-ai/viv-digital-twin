@@ -1,0 +1,57 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Rendered from a Jinja2 template by vdt (OpenFOAM 12, openfoam.org).
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      fvSolution;
+}
+
+solvers
+{
+    p
+    {
+{% if solver.p_solver == "GAMG" %}
+        solver          GAMG;
+        smoother        GaussSeidel;
+{% else %}
+        // Krylov solver: GAMG agglomeration is rebuilt after every mesh motion
+        solver          PCG;
+        preconditioner  DIC;
+{% endif %}
+        tolerance       {{ solver.p_tol }};
+        relTol          {{ solver.p_rel_tol }};
+    }
+
+    pFinal
+    {
+        $p;
+        relTol          0;
+    }
+
+    "pcorr.*"
+    {
+        $p;
+        tolerance       {{ solver.p_tol }};
+        relTol          0;
+    }
+
+    "U.*"
+    {
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        tolerance       {{ solver.u_tol }};
+        relTol          0;
+    }
+}
+
+PIMPLE
+{
+    momentumPredictor   yes;
+    correctPhi          {{ "yes" if (moving and solver.correct_phi) else "no" }};
+    moveMeshOuterCorrectors {{ "yes" if moving else "no" }};
+    nOuterCorrectors    {{ solver.n_outer }};
+    nCorrectors         {{ solver.n_correctors }};
+    nNonOrthogonalCorrectors {{ solver.n_non_orth }};
+}

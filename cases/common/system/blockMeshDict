@@ -1,0 +1,93 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Rendered from a Jinja2 template by vdt (OpenFOAM 12, openfoam.org).
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      blockMeshDict;
+}
+
+convertToMeters 1;
+
+// O-grid square around the cylinder plus 8 outer blocks. Lengths in units of D (D = 1 m).
+vertices
+(
+{% for v in mesh.vertices %}
+    ({{ "%.10g"|format(v[0]) }} {{ "%.10g"|format(v[1]) }} 0)   // {{ loop.index0 }}
+{% endfor %}
+{% for v in mesh.vertices %}
+    ({{ "%.10g"|format(v[0]) }} {{ "%.10g"|format(v[1]) }} {{ mesh.depth }})   // {{ loop.index0 + 20 }}
+{% endfor %}
+);
+
+{% set q = mesh.n_quarter %}
+{% set r = mesh.n_radial %}
+blocks
+(
+    // O-grid: local y runs from the square towards the cylinder
+    hex (5 6 17 16 25 26 37 36) ({{ q }} {{ r }} 1) simpleGrading (1 {{ "%.10g"|format(mesh.g_radial) }} 1)
+    hex (6 10 18 17 26 30 38 37) ({{ q }} {{ r }} 1) simpleGrading (1 {{ "%.10g"|format(mesh.g_radial) }} 1)
+    hex (10 9 19 18 30 29 39 38) ({{ q }} {{ r }} 1) simpleGrading (1 {{ "%.10g"|format(mesh.g_radial) }} 1)
+    hex (9 5 16 19 29 25 36 39) ({{ q }} {{ r }} 1) simpleGrading (1 {{ "%.10g"|format(mesh.g_radial) }} 1)
+
+    // bottom row
+    hex (0 1 5 4 20 21 25 24) ({{ mesh.n_up }} {{ mesh.n_lat }} 1) simpleGrading ({{ "%.10g"|format(mesh.g_up) }} {{ "%.10g"|format(mesh.g_lat_inv) }} 1)
+    hex (1 2 6 5 21 22 26 25) ({{ q }} {{ mesh.n_lat }} 1) simpleGrading (1 {{ "%.10g"|format(mesh.g_lat_inv) }} 1)
+    hex (2 3 7 6 22 23 27 26) ({{ mesh.n_down }} {{ mesh.n_lat }} 1) simpleGrading ({{ "%.10g"|format(mesh.g_down) }} {{ "%.10g"|format(mesh.g_lat_inv) }} 1)
+    // middle row
+    hex (4 5 9 8 24 25 29 28) ({{ mesh.n_up }} {{ q }} 1) simpleGrading ({{ "%.10g"|format(mesh.g_up) }} 1 1)
+    hex (6 7 11 10 26 27 31 30) ({{ mesh.n_down }} {{ q }} 1) simpleGrading ({{ "%.10g"|format(mesh.g_down) }} 1 1)
+    // top row
+    hex (8 9 13 12 28 29 33 32) ({{ mesh.n_up }} {{ mesh.n_lat }} 1) simpleGrading ({{ "%.10g"|format(mesh.g_up) }} {{ "%.10g"|format(mesh.g_lat) }} 1)
+    hex (9 10 14 13 29 30 34 33) ({{ q }} {{ mesh.n_lat }} 1) simpleGrading (1 {{ "%.10g"|format(mesh.g_lat) }} 1)
+    hex (10 11 15 14 30 31 35 34) ({{ mesh.n_down }} {{ mesh.n_lat }} 1) simpleGrading ({{ "%.10g"|format(mesh.g_down) }} {{ "%.10g"|format(mesh.g_lat) }} 1)
+);
+
+{% set rr = "%.10g"|format(mesh.radius) %}
+edges
+(
+    arc 16 17 (0 -{{ rr }} 0)
+    arc 17 18 ({{ rr }} 0 0)
+    arc 18 19 (0 {{ rr }} 0)
+    arc 19 16 (-{{ rr }} 0 0)
+    arc 36 37 (0 -{{ rr }} {{ mesh.depth }})
+    arc 37 38 ({{ rr }} 0 {{ mesh.depth }})
+    arc 38 39 (0 {{ rr }} {{ mesh.depth }})
+    arc 39 36 (-{{ rr }} 0 {{ mesh.depth }})
+);
+
+defaultPatch
+{
+    name    frontAndBack;
+    type    empty;
+}
+
+boundary
+(
+    inlet
+    {
+        type patch;
+        faces ((0 4 24 20) (4 8 28 24) (8 12 32 28));
+    }
+    outlet
+    {
+        type patch;
+        faces ((3 23 27 7) (7 27 31 11) (11 31 35 15));
+    }
+    top
+    {
+        type patch;
+        faces ((12 32 33 13) (13 33 34 14) (14 34 35 15));
+    }
+    bottom
+    {
+        type patch;
+        faces ((0 20 21 1) (1 21 22 2) (2 22 23 3));
+    }
+    cylinder
+    {
+        type wall;
+        faces ((16 36 37 17) (17 37 38 18) (18 38 39 19) (19 39 36 16));
+    }
+);

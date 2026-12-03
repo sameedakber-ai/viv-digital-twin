@@ -1,0 +1,39 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Rendered from a Jinja2 template by vdt (OpenFOAM 12, openfoam.org).
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       volVectorField;
+    object      U;
+}
+
+dimensions      [0 1 -1 0 0 0 0];
+
+internalField   uniform ({{ "%.10g"|format(u_ref) }} 0 0);
+
+boundaryField
+{
+    inlet
+    {
+        type            fixedValue;
+        value           uniform ({{ "%.10g"|format(u_ref) }} 0 0);
+    }
+    outlet
+    {
+        type            zeroGradient;
+    }
+    "(top|bottom)"
+    {
+        type            slip;
+    }
+    cylinder
+    {
+        type            movingWallVelocity;
+        value           uniform (0 0 0);
+    }
+    frontAndBack
+    {
+        type            empty;
+    }
+}

@@ -1,0 +1,68 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Rendered from a Jinja2 template by vdt (OpenFOAM 12, openfoam.org).
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      dynamicMeshDict;
+}
+
+// Cylinder of mass m = m* rho pi D^2/4 * depth on a linear spring (stiffness k) and
+// damper (c), free to translate in y only. Ur = U/(f_n D), f_n = sqrt(k/m)/(2 pi).
+mover
+{
+    type            motionSolver;
+    libs            ("libsixDoFRigidBodyMotion.so");
+    motionSolver    sixDoFRigidBodyMotion;
+
+    patches         (cylinder);
+    innerDistance   {{ "%.10g"|format(motion.inner_distance) }};
+    outerDistance   {{ "%.10g"|format(motion.outer_distance) }};
+
+    mass            {{ "%.12g"|format(structure.mass) }};
+    centreOfMass    (0 0 {{ "%.10g"|format(mesh.depth / 2) }});
+    momentOfInertia (1 1 1);
+    rho             rhoInf;
+    rhoInf          1;
+    report          off;
+    accelerationRelaxation {{ "%.10g"|format(motion.acceleration_relaxation) }};
+
+    solver
+    {
+        type        {{ motion.ode_solver }};
+    }
+
+    constraints
+    {
+        yLine
+        {
+            sixDoFRigidBodyMotionConstraint line;
+            direction   (0 1 0);
+        }
+        fixedOrientation
+        {
+            sixDoFRigidBodyMotionConstraint orientation;
+        }
+    }
+
+    restraints
+    {
+        spring
+        {
+            sixDoFRigidBodyMotionRestraint linearSpring;
+            anchor          (0 0 {{ "%.10g"|format(mesh.depth / 2) }});
+            refAttachmentPt (0 0 {{ "%.10g"|format(mesh.depth / 2) }});
+            stiffness       {{ "%.12g"|format(structure.stiffness) }};
+            damping         0;
+            restLength      0;
+        }
+{% if structure.damping > 0 %}
+        damper
+        {
+            sixDoFRigidBodyMotionRestraint linearDamper;
+            coeff           {{ "%.12g"|format(structure.damping) }};
+        }
+{% endif %}
+    }
+}

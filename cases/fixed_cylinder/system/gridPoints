@@ -1,0 +1,5 @@
+(
+{% for pt in grid_points %}
+({{ "%.6f"|format(pt[0]) }} {{ "%.6f"|format(pt[1]) }} {{ "%.6f"|format(mesh.depth / 2) }})
+{% endfor %}
+)
