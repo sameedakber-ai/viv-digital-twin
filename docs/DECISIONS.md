@@ -153,9 +153,16 @@ downscaling step, in the order they were made. Numbers live in
   explicit `points` set.) Python sampling costs about 0.12 s per snapshot.
 - Wake probes are read from the body-frame pressure field by bilinear
   interpolation (8 candidate locations). Surface probes (4, at 0, 90, 180 and
-  270 degrees from the front stagnation point) are the cell values of the
-  wall-adjacent cells, which move rigidly with the cylinder
-  (`fixedLocations false`).
+  270 degrees from the front stagnation point, 0.0025D outside the wall) are
+  the pressure of the cell nearest each body-frame probe point, i.e. a
+  wall-adjacent cell. They were first recorded with an OpenFOAM `probes`
+  function object (`fixedLocations false`), but OpenFOAM re-locates such probes
+  in lab coordinates at every restart, so with the cylinder displaced a probe
+  could fall inside the body (the 270-degree probe returned -inf in the E0
+  check run). They are now taken in Python from the same written cell data as
+  the fields. The OpenFOAM probe output is still written but not used. The E0
+  free-vibration check runs, which do not use surface pressure, keep the old
+  values.
 - Stored per run: y, CL, CD at every solver step; vorticity, u and v on the
   body-frame grid at every snapshot (float32), and the 8 wake and 4 surface
   probe pressures. The pressure field itself is not stored.
