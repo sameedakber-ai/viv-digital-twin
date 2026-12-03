@@ -1,0 +1,37 @@
+{
+ "spec": {
+  "label": "fixed_medium_half",
+  "kind": "fixed",
+  "ur": 0.0,
+  "mesh": "medium",
+  "time": "half",
+  "record": false,
+  "schedule": [],
+  "record_time": 0.0
+ },
+ "key": "3415a1927bdd9aa1",
+ "settled": true,
+ "t_settle": 150.0,
+ "t_record": NaN,
+ "stats": {
+  "St": 0.1680597261727636,
+  "CD_mean": 1.3863429854888105,
+  "CL_rms": 0.24390073513095237,
+  "CL_amp": 0.34602720792777647,
+  "n_cycles_avg": 24.0
+ },
+ "wall_time": 2204.044201,
+ "n_steps": 30000,
+ "backend": "openfoam",
+ "data_file": "3415a1927bdd9aa1.npz",
+ "extra": {
+  "mesh": {
+   "cells": 23632.0,
+   "max_aspect": 7.7152575746417,
+   "max_non_orth": 43.779902396229,
+   "max_skewness": 0.52039035406207
+  },
+  "foam": "OpenFOAM 12 (linux64GccDPInt32Opt)",
+  "case": "fixed_medium_half_3415a1927bdd9aa1"
+ }
+}

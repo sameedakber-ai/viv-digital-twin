@@ -66,6 +66,50 @@ downscaling step, in the order they were made. Numbers live in
   `meshPhi`) and the rigid-body state, so restarts keep second-order time
   stepping.
 
+## Mesh and time step (E0 outcome so far)
+
+- Exploratory runs on the coarse mesh at dt = 0.02 D/U: the maximum Courant
+  number rises with the response amplitude, from 0.8 at rest to 1.7 at
+  A/D = 0.6, because the near-wall cells see the body velocity.
+- Mesh check on the fixed cylinder at dt = 0.01 D/U: coarse St = 0.1660,
+  medium St = 0.1681, a 1.25 % change, above the 1 % limit (mean CD changed by
+  0.6 %). The coarse mesh is therefore not admissible and downscaling step 1
+  (coarsen the mesh) cannot be applied. Production moved to the medium mesh;
+  the mesh check is now medium against fine (46 608 cells).
+- Free-vibration check runs (time step and mesh) record 12 settled cycles
+  instead of 42: enough for A/D, f and mean CD, at a fraction of the cost.
+- Downscaling step 2 (record 40 instead of 42 cycles) was not applied: the
+  protocol section is part of every cache key, so the change would have
+  discarded the finished fixed-cylinder runs for a 5 % saving.
+- Exploratory runs on blockage (lateral boundaries at +/-20D) were started and
+  stopped unfinished when production moved to the medium mesh; the domain stays
+  at +/-10D as specified. Placzek et al. (2009) used the same blockage.
+
+## Reference values for E0
+
+- Fixed cylinder: the midpoints of the spread of well-established unconfined
+  studies in Qu et al. (2013), Table 1: St = 0.165 (0.164 to 0.166),
+  CD = 1.327 (1.318 to 1.336), RMS CL = 0.2285 (0.222 to 0.235). Tolerances:
+  3 % on St and 5 % on CD (the specification's defaults) and 5 % on RMS CL (no
+  default given; the CD value taken). The best-resolved single case of Qu et
+  al. (H = 120D) is St = 0.1648, CD = 1.319, RMS CL = 0.225; Williamson's
+  (1988) fit gives St = 0.1643. No blockage correction is applied; at 5 %
+  blockage CD and RMS CL are expected to be somewhat higher than unconfined
+  values (Qu et al. 2013, Table 2; Placzek et al. 2009).
+- Peak A/D: 0.49 to 0.60 in 2D studies near Re = 100 with m* from about 3 to
+  10 and zeta near 0 (Menon and Mittal 2021: about 0.49 at U* = 6, Re = 100,
+  m* about 6.4 in the pi D^2/4 convention; Placzek et al. 2009: 0.58, Re = 100,
+  m* = 3.3; Singh and Mittal 2005: about 0.6, Re = 100, m* = 10, two degrees of
+  freedom; Leontini et al. 2006: about 0.6 at Re = 200, m* = 10). No source
+  matches Re = 100, m* = 10, zeta = 0, transverse only and states the peak in
+  its text, so the range is widened by +/-10 %: [0.44, 0.66].
+- Timing, stated plainly: these reference values were fixed after the first
+  coarse-mesh results were visible (fixed cylinder St 0.1655, CD 1.385, RMS CL
+  0.248; one free run at Ur = 5.1 with A/D 0.678). The placeholder values in
+  the first configuration (St 0.164, CD 1.35, RMS CL 0.23, A/D 0.5 to 0.65)
+  were guesses written before any reference had been checked; the values above
+  come from the cited papers, not from the results.
+
 ## Sampling in the cylinder-attached frame
 
 - At every sample time during recording the solver writes U, p, vorticity and

@@ -36,11 +36,22 @@ def specs(cfg: Config, sim: Any) -> dict[str, Any]:
         "mesh": sim.fixed_spec(fine_m, chk_t),
     }
     lab = f"train_ur{v.fsi_ur:.2f}"
+    rec = round(v.check_record_cycles / v.St_ref / cfg.protocol.sample_interval)
+    rec_t = rec * cfg.protocol.sample_interval
+    # the production run is the training run at this Ur (full recording); the checks
+    # record a shorter settled window, which is enough for A/D, f and CD
     free = {
         "production": free_spec(cfg, lab, v.fsi_ur),
-        "time": free_spec(cfg, f"e0_ur{v.fsi_ur:.2f}_dt_{chk_t}", v.fsi_ur, time=chk_t),
+        "time": free_spec(
+            cfg, f"e0_ur{v.fsi_ur:.2f}_dt_{chk_t}", v.fsi_ur, time=chk_t, record_time=rec_t
+        ),
         "mesh": free_spec(
-            cfg, f"e0_ur{v.fsi_ur:.2f}_{fine_m}_{chk_t}", v.fsi_ur, mesh=fine_m, time=chk_t
+            cfg,
+            f"e0_ur{v.fsi_ur:.2f}_{fine_m}_{chk_t}",
+            v.fsi_ur,
+            mesh=fine_m,
+            time=chk_t,
+            record_time=rec_t,
         ),
     }
     return {"fixed": fixed, "free": free}

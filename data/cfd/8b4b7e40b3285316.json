@@ -20,7 +20,7 @@
   "CL_amp": 0.3501872071455338,
   "n_cycles_avg": 23.0
  },
- "wall_time": 523.019140958786,
+ "wall_time": 513.072571,
  "n_steps": 15000,
  "backend": "openfoam",
  "data_file": "8b4b7e40b3285316.npz",

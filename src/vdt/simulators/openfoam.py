@@ -271,6 +271,18 @@ def parse_probes(case: Path, name: str = "surfaceProbes") -> tuple[np.ndarray, n
     return a[:, 0], a[:, 1:]
 
 
+def solver_seconds(log_text: str) -> float:
+    """Total solver execution time from an appended foamRun log (sum over restarts), s."""
+    total, last = 0.0, 0.0
+    for line in log_text.splitlines():
+        if line.startswith("ExecutionTime = "):
+            v = float(line.split()[2])
+            if v < last:  # a new solver call started
+                total += last
+            last = v
+    return total + last
+
+
 def parse_check_mesh(text: str) -> dict[str, float]:
     """Cell count, max non-orthogonality, max skewness and max aspect ratio from checkMesh."""
     out: dict[str, float] = {}
@@ -416,14 +428,12 @@ class OpenFOAMSimulator:
         hit = self.cache.get(key)
         if hit is not None:
             return hit
-        t0 = time.time()
         if spec.kind == FIXED:
             res = self._run_fixed(spec, key)
         elif spec.kind == FREE:
             res = self._run_free(spec, key)
         else:
             raise ValueError(f"unknown kind {spec.kind}")
-        res.wall_time = time.time() - t0
         self.cache.put(res)
         return res
 
@@ -447,7 +457,7 @@ class OpenFOAMSimulator:
         t_start = time.time()
         if self._latest_time(case) < p.fixed_end_time - 1e-9:
             self._run(case, ["foamRun"], "log.foamRun", append=True)
-        wall = time.time() - t_start
+        wall = solver_seconds((case / "log.foamRun").read_text()) or time.time() - t_start
         t, cd, cl = parse_force_coeffs(case)
         m = t >= t[-1] - p.fixed_average_time
         fs = force_stats(t[m], cd[m], cl[m])
