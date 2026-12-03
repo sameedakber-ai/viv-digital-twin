@@ -1,4 +1,7 @@
-"""Run (or load from cache) one fixed-cylinder case: uv run python scripts/run_fixed.py MESH TIME."""
+"""Run (or load from cache) one fixed-cylinder case.
+
+Usage: uv run python scripts/run_fixed.py MESH TIME
+"""
 
 import logging
 import sys

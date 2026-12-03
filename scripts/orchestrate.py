@@ -74,7 +74,7 @@ def main() -> None:
                     {k: round(v, 4) for k, v in r.stats.items()},
                 )
                 return
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 log.warning("%s attempt %d failed: %s", spec.label, attempt + 1, exc)
         failed.append(spec.label)
 
