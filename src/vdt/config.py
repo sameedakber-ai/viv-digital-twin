@@ -185,15 +185,21 @@ class LSTMConfig:
     rollout_max: int
     weight_decay: float
     grad_clip: float
+    batches_per_epoch: int
+    input_noise: float
+    val_every: int
+    val_steps: int
 
 
 @dataclass(frozen=True)
 class CAEConfig:
     channels: list[int]
     latent_candidates: list[int]
+    latent_slack: float
     epochs: int
     lr: float
     batch: int
+    snapshot_stride: int
 
 
 @dataclass(frozen=True)
@@ -202,6 +208,7 @@ class ROMConfig:
     warmup_steps: int
     val_fraction: float
     horizons_cycles: list[int]
+    amp_cycles: int
     pod_energy: float
     dmd: DMDConfig
     lstm: LSTMConfig
@@ -224,7 +231,16 @@ class TwinConfig:
     seeds: int
     hidden_update: str
     interval: float
+    coverage_levels: list[float]
+    spinup_cycles: float
     tuning_run_ur: float
+    tuning_seeds: int
+    study_seeds: int
+    probe_alphas: list[float]
+    probe_quad: int
+    sensor_order: list[int]
+    t1_window: list[float]
+    reconverge_tol: float
 
 
 @dataclass(frozen=True)
@@ -330,7 +346,10 @@ def validate(cfg: Config) -> None:
     s = cfg.sampling
     if not (-d.upstream < s.x0 < s.x1 < d.downstream):
         errors.append("sampling x range must lie inside the domain")
-    if s.y1 + cfg.protocol.y_margin >= d.half_height or s.y0 - cfg.protocol.y_margin <= -d.half_height:
+    if (
+        s.y1 + cfg.protocol.y_margin >= d.half_height
+        or s.y0 - cfg.protocol.y_margin <= -d.half_height
+    ):
         errors.append("sampling y range plus margin must lie inside the domain")
     if s.mask_radius < 0.5:
         errors.append("sampling.mask_radius must be at least the cylinder radius 0.5")

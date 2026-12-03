@@ -1,0 +1,37 @@
+{
+ "spec": {
+  "label": "fixed_coarse_half",
+  "kind": "fixed",
+  "ur": 0.0,
+  "mesh": "coarse",
+  "time": "half",
+  "record": false,
+  "schedule": [],
+  "record_time": 0.0
+ },
+ "key": "df31a818a616b9e1",
+ "settled": true,
+ "t_settle": 150.0,
+ "t_record": NaN,
+ "stats": {
+  "St": 0.1659724069992468,
+  "CD_mean": 1.377752318397698,
+  "CL_rms": 0.23443827287285807,
+  "CL_amp": 0.3311996621856523,
+  "n_cycles_avg": 23.0
+ },
+ "wall_time": 978.5450739860535,
+ "n_steps": 30000,
+ "backend": "openfoam",
+ "data_file": "df31a818a616b9e1.npz",
+ "extra": {
+  "mesh": {
+   "cells": 11652.0,
+   "max_aspect": 7.5131799132178,
+   "max_non_orth": 43.242853824413,
+   "max_skewness": 0.51171101218353
+  },
+  "foam": "OpenFOAM 12 (linux64GccDPInt32Opt)",
+  "case": "fixed_coarse_half_df31a818a616b9e1"
+ }
+}

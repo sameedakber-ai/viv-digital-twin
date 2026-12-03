@@ -114,7 +114,9 @@ def campaign_specs(cfg: Config) -> dict[str, list[RunSpec]]:
     out: dict[str, list[RunSpec]] = {
         "train": [free_spec(cfg, f"train_ur{u:.2f}", u) for u in cfg.cases.train_ur],
         "interp": [
-            truth_spec(cfg, "T1") if math.isclose(u, t1.ur) else free_spec(cfg, f"interp_ur{u:.2f}", u)
+            truth_spec(cfg, "T1")
+            if math.isclose(u, t1.ur)
+            else free_spec(cfg, f"interp_ur{u:.2f}", u)
             for u in cfg.cases.interp_ur
         ],
         "extrap": [free_spec(cfg, f"extrap_ur{u:.2f}", u) for u in cfg.cases.extrap_ur],

@@ -22,10 +22,10 @@ Run protocol (see docs/METHODS.md):
 
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import math
-import os
 import shutil
 import subprocess
 import time
@@ -184,12 +184,12 @@ def record_segments(
             bounds.add(snap(t))
     bounds_sorted = sorted(bounds)
     segs: list[tuple[float, float, float]] = []
-    for a, b in zip(bounds_sorted[:-1], bounds_sorted[1:], strict=True):
+    for a, b in itertools.pairwise(bounds_sorted):
         ua, ub = schedule_ur(schedule, ur0, a + 1e-9), schedule_ur(schedule, ur0, b - 1e-9)
         step = chunk if abs(ua - ub) < 1e-12 else ramp_step
         n = max(1, math.ceil((b - a) / step - 1e-9))
         edges = [snap(a + (b - a) * k / n) for k in range(n + 1)]
-        for s0, s1 in zip(edges[:-1], edges[1:], strict=True):
+        for s0, s1 in itertools.pairwise(edges):
             if s1 > s0:
                 segs.append((s0, s1, schedule_ur(schedule, ur0, 0.5 * (s0 + s1))))
     return segs
@@ -578,7 +578,12 @@ class OpenFOAMSimulator:
             n1 = round((t_rec + s1) / p.sample_interval)
             w = math.gcd(n0, n1) * p.sample_interval
             ctx = case_context(cfg, spec, ur_seg, t_rec + s1, True, self.grid, w)
-            self._render(case, ctx, spec.kind, only={"system/controlDict", "constant/dynamicMeshDict", "system/gridPoints"})
+            self._render(
+                case,
+                ctx,
+                spec.kind,
+                only={"system/controlDict", "constant/dynamicMeshDict", "system/gridPoints"},
+            )
             ts0 = time.time()
             t_latest = self._latest_time(case)
             if abs(t_latest - (t_rec + s0)) > 1e-6:
@@ -736,7 +741,14 @@ class OpenFOAMSimulator:
             shutil.rmtree(dst)
         shutil.copytree(src, dst, ignore=shutil.ignore_patterns("vdt_parts", "postProcessing"))
         t0 = self._latest_time(dst)
-        ctx = case_context(self.cfg, spec, schedule_ur(spec.schedule, spec.ur, 1e9), t0 + extra_time, False, self.grid)
+        ctx = case_context(
+            self.cfg,
+            spec,
+            schedule_ur(spec.schedule, spec.ur, 1e9),
+            t0 + extra_time,
+            False,
+            self.grid,
+        )
         self._render(dst, ctx, spec.kind, only={"system/controlDict"})
         cd = dst / "system" / "controlDict"
         text = cd.read_text()
@@ -752,7 +764,9 @@ class OpenFOAMSimulator:
         written = [float(d.name) for d in _time_dirs(dst) if float(d.name) > t0]
         yw = np.interp(written, ty, y)
         t_peak = written[int(np.argmax(np.abs(yw)))]
-        q = parse_check_mesh(self._run(dst, ["checkMesh", "-time", f"{t_peak:.10g}"], "log.checkMesh"))
+        q = parse_check_mesh(
+            self._run(dst, ["checkMesh", "-time", f"{t_peak:.10g}"], "log.checkMesh")
+        )
         q["t_peak"] = t_peak
         q["y_peak"] = float(yw[int(np.argmax(np.abs(yw)))])
         shutil.rmtree(dst)

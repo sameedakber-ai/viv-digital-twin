@@ -133,6 +133,7 @@ rom:
   warmup_steps: 20
   val_fraction: 0.2       # last fraction of each training run (by time) for validation
   horizons_cycles: [1, 5, 10, 20, 40]
+  amp_cycles: 10          # y amplitude and frequency errors over the first 10 rollout cycles
   pod_energy: 0.99
   dmd:
     mode: nearest         # one fit per training Ur, nearest neighbour at test time
@@ -148,12 +149,18 @@ rom:
     rollout_max: 40
     weight_decay: 1.0e-6
     grad_clip: 1.0
+    batches_per_epoch: 40
+    input_noise: 0.02     # Gaussian noise on teacher-forced inputs, scaled units
+    val_every: 10         # epochs between validation rollouts
+    val_steps: 120        # free steps of each validation rollout
   cae:
     channels: [8, 16, 32, 32]
     latent_candidates: [8, 16, 32]
+    latent_slack: 0.05    # smallest d within 5 % of the best validation error
     epochs: 60
     lr: 1.0e-3
     batch: 32
+    snapshot_stride: 1    # use every n-th training snapshot for the autoencoder
 
 twin:
   ensemble: 50
@@ -170,7 +177,16 @@ twin:
   seeds: 20
   hidden_update: augmented  # LSTM hidden state is part of the analysed state
   interval: 0.9           # nominal coverage interval
+  coverage_levels: [0.5, 0.7, 0.8, 0.9, 0.95]
+  spinup_cycles: 5        # coverage and sensing errors exclude the first cycles
   tuning_run_ur: 5.4      # training run used for inflation tuning
+  tuning_seeds: 5
+  study_seeds: 10         # seeds for the sensor-count and ensemble-size studies
+  probe_alphas: [1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1, 1.0, 10.0]
+  probe_quad: 12          # principal components used in the quadratic probe features
+  sensor_order: [2, 3, 0, 1, 4, 5, 6, 7]  # k probes = the first k of this list
+  t1_window: [10, 11]     # cycles after the start of T1 used for the T1 gates
+  reconverge_tol: 0.05
 
 targets:                  # frozen before training; see docs/DECISIONS.md
   rom_field_err_5: 0.10

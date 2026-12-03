@@ -5,6 +5,7 @@ All functions are pure. Times and lengths are non-dimensional (units of D/U and 
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 
 import numpy as np
@@ -52,7 +53,7 @@ def cycles(t: np.ndarray, x: np.ndarray, level: float | None = None) -> Cycles:
         empty = np.zeros(0)
         return Cycles(empty, empty, empty, empty)
     amps, means = [], []
-    for a, b in zip(tc[:-1], tc[1:], strict=True):
+    for a, b in itertools.pairwise(tc):
         m = (t >= a) & (t < b)
         seg = x[m]
         amps.append(0.5 * (seg.max() - seg.min()) if seg.size else 0.0)
@@ -80,9 +81,7 @@ def is_settled(amplitude: np.ndarray, window: int, rel_tol: float, abs_tol: floa
     return spread <= max(rel_tol * float(last.mean()), abs_tol)
 
 
-def settle_time(
-    c: Cycles, window: int, rel_tol: float, abs_tol: float
-) -> float | None:
+def settle_time(c: Cycles, window: int, rel_tol: float, abs_tol: float) -> float | None:
     """Earliest cycle start time from which the settling criterion holds (None if never)."""
     for i in range(window + 1, len(c) + 1):
         if is_settled(c.amplitude[:i], window, rel_tol, abs_tol):

@@ -107,7 +107,8 @@ def analyse(cfg: Config, paths: Paths, sim: Any, sp: dict[str, Any]) -> dict[str
     else:
         mq = {"max_non_orth": 0.0, "max_skewness": 0.0, "y_peak": 0.0}
     mq["pass"] = bool(
-        mq.get("max_non_orth", 1e9) <= v.max_non_orth and mq.get("max_skewness", 1e9) <= v.max_skewness
+        mq.get("max_non_orth", 1e9) <= v.max_non_orth
+        and mq.get("max_skewness", 1e9) <= v.max_skewness
     )
     runs = {
         f"fixed_{k}": {
