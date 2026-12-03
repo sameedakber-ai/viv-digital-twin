@@ -159,6 +159,7 @@ class VerificationConfig:
     time_pair: list[str]
     check_time_level: str
     check_record_cycles: int
+    check_max_settle_time: float
     mesh_St_tol: float
     mesh_CD_tol: float
     mesh_A_tol: float

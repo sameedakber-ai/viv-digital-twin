@@ -1,0 +1,37 @@
+{
+ "spec": {
+  "label": "fixed_fine_half",
+  "kind": "fixed",
+  "ur": 0.0,
+  "mesh": "fine",
+  "time": "half",
+  "record": false,
+  "schedule": [],
+  "record_time": 0.0
+ },
+ "key": "1a8aedd1e6c1b7de",
+ "settled": true,
+ "t_settle": 150.0,
+ "t_record": NaN,
+ "stats": {
+  "St": 0.16886590428679776,
+  "CD_mean": 1.3892683006570485,
+  "CL_rms": 0.2472983490555395,
+  "CL_amp": 0.34978432070171167,
+  "n_cycles_avg": 24.0
+ },
+ "wall_time": 9877.802934885025,
+ "n_steps": 30000,
+ "backend": "openfoam",
+ "data_file": "1a8aedd1e6c1b7de.npz",
+ "extra": {
+  "mesh": {
+   "cells": 46608.0,
+   "max_aspect": 7.6283056582918,
+   "max_non_orth": 44.13318985207,
+   "max_skewness": 0.52618968979373
+  },
+  "foam": "OpenFOAM 12 (linux64GccDPInt32Opt)",
+  "case": "fixed_fine_half_1a8aedd1e6c1b7de"
+ }
+}

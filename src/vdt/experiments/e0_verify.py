@@ -41,12 +41,18 @@ def specs(cfg: Config, sim: Any) -> dict[str, Any]:
     rec_t = rec * cfg.protocol.sample_interval
     # all three free-vibration checks record the same short settled window, which is
     # enough for A/D, f and mean CD
+    cap = {"max_settle_time": v.check_max_settle_time}
     free = {
         "production": free_spec(
             cfg, f"e0_ur{v.fsi_ur:.2f}_dt_{prod_t}", v.fsi_ur, record_time=rec_t
         ),
         "time": free_spec(
-            cfg, f"e0_ur{v.fsi_ur:.2f}_dt_{chk_t}", v.fsi_ur, time=chk_t, record_time=rec_t
+            cfg,
+            f"e0_ur{v.fsi_ur:.2f}_dt_{chk_t}",
+            v.fsi_ur,
+            time=chk_t,
+            record_time=rec_t,
+            **cap,
         ),
         "mesh": free_spec(
             cfg,
@@ -54,6 +60,7 @@ def specs(cfg: Config, sim: Any) -> dict[str, Any]:
             v.fsi_ur,
             mesh=fine_m,
             record_time=rec_t,
+            **cap,
         ),
     }
     return {"fixed": fixed, "free": free}

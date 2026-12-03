@@ -1,0 +1,37 @@
+{
+ "spec": {
+  "label": "fixed_medium_quarter",
+  "kind": "fixed",
+  "ur": 0.0,
+  "mesh": "medium",
+  "time": "quarter",
+  "record": false,
+  "schedule": [],
+  "record_time": 0.0
+ },
+ "key": "8c6e9e1ef4b77274",
+ "settled": true,
+ "t_settle": 150.0,
+ "t_record": NaN,
+ "stats": {
+  "St": 0.16830985403841858,
+  "CD_mean": 1.3827734207665066,
+  "CL_rms": 0.23718098847034808,
+  "CL_amp": 0.3366209988551157,
+  "n_cycles_avg": 24.0
+ },
+ "wall_time": 4442.190735,
+ "n_steps": 60000,
+ "backend": "openfoam",
+ "data_file": "8c6e9e1ef4b77274.npz",
+ "extra": {
+  "mesh": {
+   "cells": 23632.0,
+   "max_aspect": 7.7152575746417,
+   "max_non_orth": 43.779902396229,
+   "max_skewness": 0.52039035406207
+  },
+  "foam": "OpenFOAM 12 (linux64GccDPInt32Opt)",
+  "case": "fixed_medium_quarter_8c6e9e1ef4b77274"
+ }
+}

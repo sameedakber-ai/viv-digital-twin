@@ -538,7 +538,7 @@ class OpenFOAMSimulator:
                     if c is not None and is_settled(c.amplitude, win, rel, abs_tol):
                         settled = True
                         break
-                if t_now >= p.max_settle_time - 1e-9:
+                if t_now >= (spec.max_settle_time or p.max_settle_time) - 1e-9:
                     log.warning("%s: not settled by t = %.1f", spec.label, t_now)
                     break
                 t_next = t_now + p.chunk_time

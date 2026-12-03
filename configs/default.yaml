@@ -126,6 +126,7 @@ verification:
   time_pair: [half, quarter]    # time-step check on the production mesh
   check_time_level: quarter
   check_record_cycles: 12       # recording length of the free-vibration check runs
+  check_max_settle_time: 300.0  # settling cap of the check runs, D/U
   mesh_St_tol: 0.01
   mesh_CD_tol: 0.02
   mesh_A_tol: 0.03

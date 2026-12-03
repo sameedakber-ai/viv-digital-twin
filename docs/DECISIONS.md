@@ -90,6 +90,26 @@ downscaling step, in the order they were made. Numbers live in
   compares 0.01 with 0.005. A training run already started at dt = 0.02 was
   discarded. The level names (`base` 0.02, `half` 0.01, `quarter` 0.005) were
   kept so that finished runs keep their cache keys.
+- Free-vibration time-step check at the production setting (Ur = 5.4):
+  dt = 0.005 settled at A/D = 0.567 against 0.595 with dt = 0.01, a 4.7 %
+  change, above the 3 % limit. The coupling is loose (the body moves with the
+  forces of the previous step), which adds an error of first order in dt to
+  the energy transfer; the sequence over dt (0.48 unsteady at 0.02, 0.595 at
+  0.01, 0.567 at 0.005) is not monotone, so no extrapolation is attempted.
+  Making the coupling implicit (PIMPLE outer correctors with mesh motion in
+  each) would cost 2 to 3 times more per step and require repeating every run,
+  which the compute budget does not allow. This criterion is reported as
+  failed. The forced-oscillation fallback of the specification was not taken:
+  the coupling is stable, the other checks pass, and the fallback would remove
+  the two-way coupling the project is about. The twin results are internally
+  consistent (truth and training data come from the same solver setting), but
+  absolute amplitudes carry an uncertainty of about 5 % from the time step.
+- The fine-mesh check run at dt = 0.01 shows cycle-to-cycle amplitude
+  variation of a few per cent (Courant number near 1.7 at peak displacement on
+  that mesh) and did not meet the 1 % settling test. The E0 check runs are
+  therefore capped at 300 D/U of settling (`verification.check_max_settle_time`)
+  and then record 12 cycles; the mesh comparison uses the mean amplitude of
+  those cycles and the run is flagged as not settled.
 - Cost consequence: one free-vibration run on the medium mesh at dt = 0.01
   takes about 85 minutes of wall time with three runs sharing two physical
   cores, above the 45-minute target. Downscaling step 1 is excluded by the

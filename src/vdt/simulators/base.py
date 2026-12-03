@@ -26,6 +26,7 @@ class RunSpec:
             ((t_rec, Ur), ...) with t_rec measured from the start of recording in
             units of D/U. Empty: constant Ur. Ramps are realised as a staircase.
         record_time: recording length, D/U (0: use ``record_cycles`` of the protocol).
+        max_settle_time: settling cap for this run, D/U (0: the protocol value).
     """
 
     label: str
@@ -36,10 +37,13 @@ class RunSpec:
     record: bool = False
     schedule: tuple[tuple[float, float], ...] = ()
     record_time: float = 0.0
+    max_settle_time: float = 0.0
 
     def key_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d.pop("label")
+        if d["max_settle_time"] == 0.0:  # fields added later are omitted at their defaults
+            d.pop("max_settle_time")
         return d
 
 
