@@ -589,13 +589,16 @@ class OpenFOAMSimulator:
                 only={"system/controlDict", "constant/dynamicMeshDict", "system/gridPoints"},
             )
             ts0 = time.time()
+            # a segment interrupted part-way resumes from its latest written time; the
+            # snapshots written so far are kept until the segment is collected
             t_latest = self._latest_time(case)
-            if abs(t_latest - (t_rec + s0)) > 1e-6:
+            if not (t_rec + s0 - 1e-6 <= t_latest <= t_rec + s1 + 1e-6):
                 raise SimulationError(
-                    f"segment {i} expects to start at {t_rec + s0}, latest time is {t_latest}",
+                    f"segment {i} spans {t_rec + s0}-{t_rec + s1}, latest time is {t_latest}",
                     case / "log.foamRun",
                 )
-            self._run(case, ["foamRun"], "log.foamRun", append=True)
+            if t_latest < t_rec + s1 - 1e-6:
+                self._run(case, ["foamRun"], "log.foamRun", append=True)
             solver_wall += time.time() - ts0
             state["solver_wall"] = solver_wall
             state_file.write_text(json.dumps(state))
@@ -614,7 +617,8 @@ class OpenFOAMSimulator:
             t_settle=t_rec,
             t_record=t_rec,
             stats=stats,
-            wall_time=solver_wall,
+            # solver execution time from the log (robust to interruptions and host sleep)
+            wall_time=solver_seconds((case / "log.foamRun").read_text()),
             n_steps=round(float(data.t[-1]) / dt),
             backend=self.name,
             data_file=data_file,
@@ -625,6 +629,7 @@ class OpenFOAMSimulator:
                 "init": state.get("init", ""),
                 "f_resp_settle": f_resp,
                 "record_length": rec_len,
+                "wall_clock_s": solver_wall,
                 "n_segments": len(segs),
                 **diag,
             },
