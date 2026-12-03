@@ -1,5 +1,10 @@
 # Decisions and deviations
 
+**Frozen targets:** the gate targets (`configs/default.yaml`, section `targets`), the E0
+reference values and the metric definitions below were committed in `563330f`
+before any model was trained on CFD data. Later changes to them are listed here and
+labelled.
+
 Every default taken, every deviation from the original specification and every
 downscaling step, in the order they were made. Numbers live in
 `configs/default.yaml`; this file says why.
