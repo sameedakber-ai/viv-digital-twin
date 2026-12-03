@@ -110,6 +110,14 @@ downscaling step, in the order they were made. Numbers live in
   therefore capped at 300 D/U of settling (`verification.check_max_settle_time`)
   and then record 12 cycles; the mesh comparison uses the mean amplitude of
   those cycles and the run is flagged as not settled.
+- Below lock-in the response beats: at Ur = 4.4 the cycle amplitude wanders
+  between 0.07 and 0.14 after 200 D/U, so the 1 % settling test may never be
+  met, and the 900 D/U cap would add about 10 hours over the runs at low and
+  high Ur. Campaign runs are therefore capped at 450 D/U of settling (about 75
+  shedding cycles; `cases.max_settle_time`) and flagged as not settled if they
+  reach it. Runs already finished or running had settled before 450 D/U, so
+  their outputs are unchanged; their cache entries were renamed to the new keys
+  (`scripts/migrate_keys.py`).
 - Cost consequence: one free-vibration run on the medium mesh at dt = 0.01
   takes about 85 minutes of wall time with three runs sharing two physical
   cores, above the 45-minute target. Downscaling step 1 is excluded by the
