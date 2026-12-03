@@ -81,7 +81,12 @@ def snap(t: float, dt: float) -> float:
 
 def free_spec(cfg: Config, label: str, ur: float, **kw: Any) -> RunSpec:
     """A recorded free-vibration run on the production mesh and time step."""
-    base = {"mesh": cfg.mesh.production, "time": cfg.time.production, "record": True}
+    base = {
+        "mesh": cfg.mesh.production,
+        "time": cfg.time.production,
+        "record": True,
+        "max_settle_time": cfg.cases.max_settle_time,
+    }
     base.update(kw)
     return RunSpec(label=label, kind=FREE, ur=float(ur), **base)
 

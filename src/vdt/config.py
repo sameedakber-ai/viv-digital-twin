@@ -144,6 +144,7 @@ class CasesConfig:
     extrap_ur: list[float]
     truth: dict[str, TruthCase]
     ramp_update_time: float
+    max_settle_time: float
 
 
 @dataclass(frozen=True)

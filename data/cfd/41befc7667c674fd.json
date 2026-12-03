@@ -7,9 +7,10 @@
   "time": "half",
   "record": true,
   "schedule": [],
-  "record_time": 0.0
+  "record_time": 0.0,
+  "max_settle_time": 450.0
  },
- "key": "fda422bbd9fe30fb",
+ "key": "41befc7667c674fd",
  "settled": true,
  "t_settle": 150.0,
  "t_record": 150.0,
@@ -27,7 +28,7 @@
  "wall_time": 5718.6545719999995,
  "n_steps": 38580,
  "backend": "openfoam",
- "data_file": "fda422bbd9fe30fb.npz",
+ "data_file": "41befc7667c674fd.npz",
  "extra": {
   "mesh": {
    "cells": 23632.0,

@@ -110,6 +110,7 @@ cases:
     T2: {kind: step, ur: 4.0, ur_after: 5.85, pre_cycles: 12, post_cycles: 30}
     T3: {kind: ramp, ur: 4.0, ur_after: 7.0, pre_cycles: 8, ramp_cycles: 30, post_cycles: 8}
   ramp_update_time: 1.5   # stiffness update interval of the T3 staircase
+  max_settle_time: 450.0  # settling cap of campaign runs, D/U (beating responses below lock-in)
 
 verification:
   # Fixed cylinder, Re = 100: midpoints of the spread of well-established unconfined
