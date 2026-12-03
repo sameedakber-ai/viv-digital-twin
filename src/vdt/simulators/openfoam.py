@@ -34,6 +34,7 @@ from typing import Any
 
 import jinja2
 import numpy as np
+from scipy.spatial import cKDTree
 
 from vdt.cache import ResultCache, hash_files, hash_payload
 from vdt.config import Config, to_dict
@@ -645,7 +646,8 @@ class OpenFOAMSimulator:
         """
         ty, y, _ = parse_motion_state(case)
         tkey = np.round(ty, TIME_DECIMALS)
-        times, fields, nan_out = [], [], 0
+        times, fields, surf, nan_out = [], [], [], 0
+        surf_pts = np.asarray(surface_probe_points(self.cfg))
         dirs = [d for d in _time_dirs(case) if t0 + 1e-9 < float(d.name) <= t1 + 1e-9]
         for d in dirs:
             t = float(d.name)
@@ -662,9 +664,14 @@ class OpenFOAMSimulator:
                     read_internal_field(d / "vorticity")[:, 2],
                 ]
             )
-            body = sample_body_frame(self.grid, C[:, :2], vals, float(y[idx[-1]]))
+            yc = float(y[idx[-1]])
+            body = sample_body_frame(self.grid, C[:, :2], vals, yc)
             nan_out += int(np.isnan(body).sum())
             fields.append(np.nan_to_num(body).astype(np.float32))
+            # surface pressure: the cell nearest each body-frame probe point (the
+            # wall-adjacent cell, which moves rigidly with the cylinder)
+            _, near = cKDTree(C[:, :2]).query(surf_pts + np.array([0.0, yc]))
+            surf.append(vals[near, 0])
             times.append(t)
         order = np.argsort(times)
         arr = np.stack([fields[i] for i in order]) if fields else np.zeros((0, 4, *self.grid.shape))
@@ -672,6 +679,7 @@ class OpenFOAMSimulator:
             part,
             ts=np.asarray(times)[order],
             fields=arr,
+            surf=np.asarray(surf)[order] if surf else np.zeros((0, len(surf_pts))),
             ur=np.full(len(times), ur_seg),
             nan_out=nan_out,
         )
@@ -682,12 +690,13 @@ class OpenFOAMSimulator:
     def _assemble(
         self, case: Path, parts_dir: Path, spec: RunSpec, t_rec: float
     ) -> tuple[RunData, dict[str, Any]]:
-        ts_l, f_l, ur_l, nan_out = [], [], [], 0
+        ts_l, f_l, ur_l, s_l, nan_out = [], [], [], [], 0
         for part in sorted(parts_dir.glob("part_*.npz")):
             with np.load(part) as z:
                 ts_l.append(z["ts"])
                 f_l.append(z["fields"])
                 ur_l.append(z["ur"])
+                s_l.append(z["surf"] if "surf" in z.files else None)
                 nan_out += int(z["nan_out"])
         ts = np.concatenate(ts_l)
         fields = np.concatenate(f_l)
@@ -699,8 +708,14 @@ class OpenFOAMSimulator:
         ur_t = np.where(
             t < t_rec, spec.ur, np.interp(t, ts, urs, left=urs[0] if len(urs) else spec.ur)
         )
-        tp, pp = parse_probes(case)
-        surf = np.stack([np.interp(ts, tp, pp[:, k]) for k in range(pp.shape[1])], axis=1)
+        n_surf = len(self.cfg.sampling.surface_probe_angles)
+        # parts written before the Python surface sampling existed have no surface data
+        surf = np.concatenate(
+            [
+                a if a is not None else np.full((len(t_), n_surf), np.nan)
+                for a, t_ in zip(s_l, ts_l, strict=True)
+            ]
+        )
         wake_pts = np.asarray(self.cfg.sampling.wake_probes, dtype=float)
         wake = bilinear(self.grid, fields[:, 0], wake_pts)
         data = RunData(
@@ -726,6 +741,7 @@ class OpenFOAMSimulator:
             "snapshot_dt_max": float(dts.max()) if len(dts) else 0.0,
             "nan_outside_mask": nan_out,
             "max_abs_y": float(np.max(np.abs(y))) if len(y) else 0.0,
+            "surface_probe_nan": int(np.isnan(surf).sum()),
         }
         return data, diag
 
