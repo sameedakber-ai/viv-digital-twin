@@ -44,10 +44,8 @@ from vdt.sampling import (
     Grid,
     bilinear,
     grid_from_config,
-    parse_raw_set,
-    scatter_to_lab,
-    select_columns,
-    shift_to_body,
+    read_internal_field,
+    sample_body_frame,
 )
 from vdt.simulators.base import FIXED, FREE, RunData, RunResult, RunSpec
 
@@ -55,7 +53,6 @@ log = logging.getLogger(__name__)
 
 BACKEND_VERSION = 1  # bump when parsing or the run protocol changes
 FOAM_BASHRC = Path("/opt/openfoam12/etc/bashrc")
-SET_DIR = "postProcessing/fieldGrid"
 TIME_DECIMALS = 6  # output times are rounded to this many decimals when matched
 
 
@@ -572,12 +569,9 @@ class OpenFOAMSimulator:
             part = parts_dir / f"part_{i:04d}.npz"
             if part.exists():
                 continue
-            # writes happen at absolute multiples of the write interval: pick the largest
-            # interval that divides both segment ends so that the segment ends on a write
-            n0 = round((t_rec + s0) / p.sample_interval)
-            n1 = round((t_rec + s1) / p.sample_interval)
-            w = math.gcd(n0, n1) * p.sample_interval
-            ctx = case_context(cfg, spec, ur_seg, t_rec + s1, True, self.grid, w)
+            # fields are written at every sample time (absolute multiples of the sample
+            # interval); segment ends are multiples of it, so every segment ends on a write
+            ctx = case_context(cfg, spec, ur_seg, t_rec + s1, True, self.grid, p.sample_interval)
             self._render(
                 case,
                 ctx,
@@ -629,20 +623,31 @@ class OpenFOAMSimulator:
     def _collect_snapshots(
         self, case: Path, part: Path, t0: float, t1: float, ur_seg: float
     ) -> None:
-        """Shift the set files with t0 < t <= t1 into the body frame and store them in ``part``."""
+        """Sample the written times t0 < t <= t1 in the body frame and store them in ``part``.
+
+        Written time directories before t1 are deleted afterwards; t1 is kept
+        for the next segment to restart from.
+        """
         ty, y, _ = parse_motion_state(case)
         tkey = np.round(ty, TIME_DECIMALS)
         times, fields, nan_out = [], [], 0
-        for d in _time_dirs(case / SET_DIR):
+        dirs = [d for d in _time_dirs(case) if t0 + 1e-9 < float(d.name) <= t1 + 1e-9]
+        for d in dirs:
             t = float(d.name)
-            if not (t0 + 1e-9 < t <= t1 + 1e-9):
-                continue
             idx = np.nonzero(tkey == round(t, TIME_DECIMALS))[0]
             if len(idx) == 0:
                 raise SimulationError(f"no motion state at t = {t}", case / "log.foamRun")
-            xy, vals, names = parse_raw_set((d / "grid.xy").read_text())
-            lab = scatter_to_lab(self.grid, xy, select_columns(vals, names))
-            body = shift_to_body(self.grid, lab, float(y[idx[-1]]))
+            C = read_internal_field(d / "C")
+            U = read_internal_field(d / "U")
+            vals = np.column_stack(
+                [
+                    read_internal_field(d / "p"),
+                    U[:, 0],
+                    U[:, 1],
+                    read_internal_field(d / "vorticity")[:, 2],
+                ]
+            )
+            body = sample_body_frame(self.grid, C[:, :2], vals, float(y[idx[-1]]))
             nan_out += int(np.isnan(body).sum())
             fields.append(np.nan_to_num(body).astype(np.float32))
             times.append(t)
@@ -655,8 +660,8 @@ class OpenFOAMSimulator:
             ur=np.full(len(times), ur_seg),
             nan_out=nan_out,
         )
-        for d in _time_dirs(case / SET_DIR):
-            if float(d.name) <= t1 + 1e-9:
+        for d in _time_dirs(case):
+            if 0.0 < float(d.name) < t1 - 1e-9:
                 shutil.rmtree(d)
 
     def _assemble(

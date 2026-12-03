@@ -33,8 +33,8 @@ def test_free_case_renders(cfg, tmp_path) -> None:
     assert k == 10 * math.pi / 4 * (2 * math.pi * 0.2) ** 2
     assert f"{k:.12g}" in dm
     assert "linearDamper" not in dm  # zeta = 0
-    assert "fieldGrid" in files["system/controlDict"]
-    assert files["system/gridPoints"].count("\n") > cfg.sampling.nx * cfg.sampling.ny
+    cd = files["system/controlDict"]
+    assert "writeCellCentres" in cd and "vorticity" in cd and "purgeWrite      0;" in cd
     assert "movingWallVelocity" in files["0/U"]
 
 

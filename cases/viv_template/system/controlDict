@@ -20,7 +20,7 @@ adjustTimeStep  no;
 
 writeControl    runTime;
 writeInterval   {{ "%.10g"|format(write_interval) }};
-purgeWrite      2;
+purgeWrite      {{ 0 if record else 2 }};
 writeFormat     binary;
 writePrecision  14;
 writeCompression off;
@@ -77,35 +77,23 @@ functions
         );
     }
 
+    // Fields are written at every sample time and sampled in Python (src/vdt/sampling.py):
+    // an OpenFOAM `sets` function object re-locates every sample point after each mesh
+    // motion, which costs about five solver steps per time step here.
     vorticity
     {
         type            vorticity;
         libs            ("libfieldFunctionObjects.so");
-        executeControl  runTime;
-        executeInterval {{ "%.10g"|format(sample_interval) }};
-        writeControl    none;
+        executeControl  writeTime;
+        writeControl    writeTime;
     }
 
-    fieldGrid
+    cellCentres
     {
-        type            sets;
-        libs            ("libsampling.so");
-        writeControl    runTime;
-        writeInterval   {{ "%.10g"|format(sample_interval) }};
-        interpolationScheme cellPoint;
-        setFormat       raw;
-        fields          (p U vorticity);
-        sets
-        (
-            grid
-            {
-                type    points;
-                axis    xyz;
-                ordered yes;
-                // lab-frame grid, row by row (x fastest); rendered from the sampling config
-                points  #include "gridPoints";
-            }
-        );
+        type            writeCellCentres;
+        libs            ("libfieldFunctionObjects.so");
+        executeControl  writeTime;
+        writeControl    writeTime;
     }
 {% endif %}
 }

@@ -1,24 +1,30 @@
 """Field sampling on a fixed Cartesian grid in the cylinder-attached frame.
 
-The solver samples p, U and vorticity on a *lab-frame* grid that covers the
-body-frame window ``[x0, x1] x [y0, y1]`` plus a margin above and below. Each
-snapshot is then shifted into the frame that translates with the cylinder:
+At every sample time the solver writes p, U, vorticity and the cell centres.
+Each snapshot is interpolated (linear, on the Delaunay triangulation of the
+cell centres) directly at the body-frame grid points, which sit in the lab frame
+at
 
-    q_body(x, y_b) = q_lab(x, y_b + y_c(t)),
+    (x, y_b + y_c(t)),
 
-where y_c(t) is the cylinder displacement. Because the lab and body grids share
-the same spacing in y, the shift is a 1D linear interpolation along each grid
-column. Body-frame points inside ``mask_radius`` of the cylinder centre are
-masked (they are inside the body or their interpolation stencil touches it).
+where y_c(t) is the cylinder displacement. Body-frame points inside
+``mask_radius`` of the cylinder centre are masked.
+
+The lab-frame grid with a margin and the 1D shift (``shift_to_body``) are kept
+for a solver-side sampler; the production pipeline uses ``sample_body_frame``.
 
 Coordinates are in units of D; arrays are indexed ``[j, i]`` = ``[y, x]``.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
+from scipy.interpolate import LinearNDInterpolator
+from scipy.spatial import Delaunay
 
 FIELDS = ("p", "u", "v", "vorticity")
 
@@ -176,3 +182,60 @@ def select_columns(values: np.ndarray, names: list[str]) -> np.ndarray:
     want = ("p", "U_x", "U_y", "vorticity_z")
     idx = [names.index(n) for n in want]
     return values[:, idx]
+
+
+def sample_body_frame(
+    grid: Grid, centres: np.ndarray, values: np.ndarray, y_c: float, pad: float = 1.5
+) -> np.ndarray:
+    """Interpolate cell data at the body-frame grid points.
+
+    Args:
+        centres: (n, 2) lab-frame cell centres at the sample time.
+        values: (n, k) cell values.
+        y_c: cylinder displacement at the sample time, units of D.
+        pad: cells farther than this outside the window are ignored (speed).
+
+    Returns:
+        (k, ny, nx) body-frame fields; masked points are 0, points outside the
+        triangulation are NaN.
+    """
+    x0, x1 = grid.x[0] - pad, grid.x[-1] + pad
+    y0, y1 = grid.y[0] + y_c - pad, grid.y[-1] + y_c + pad
+    keep = (
+        (centres[:, 0] >= x0)
+        & (centres[:, 0] <= x1)
+        & (centres[:, 1] >= y0)
+        & (centres[:, 1] <= y1)
+    )
+    tri = Delaunay(centres[keep])
+    xx, yy = np.meshgrid(grid.x, grid.y + y_c)
+    q = np.column_stack([xx.ravel(), yy.ravel()])
+    out = LinearNDInterpolator(tri, values[keep])(q)  # (ny * nx, k)
+    body = out.T.reshape(values.shape[1], *grid.shape)
+    body[:, grid.mask] = 0.0
+    return body
+
+
+_INTERNAL = re.compile(rb"internalField\s+nonuniform\s+List<(scalar|vector)>\s*(\d+)\s*\(")
+
+
+def read_internal_field(path: Path) -> np.ndarray:
+    """Internal field of an OpenFOAM volScalarField or volVectorField file (ascii or binary).
+
+    Returns (n,) for scalars and (n, 3) for vectors (double precision).
+    """
+    raw = Path(path).read_bytes()
+    m = _INTERNAL.search(raw)
+    if m is None:
+        raise ValueError(f"no nonuniform internalField in {path}")
+    ncomp = 1 if m.group(1) == b"scalar" else 3
+    n = int(m.group(2))
+    start = m.end()
+    binary = b"format      binary" in raw[:2000] or b"format binary" in raw[:2000]
+    if binary:
+        arr = np.frombuffer(raw, dtype="<f8", count=n * ncomp, offset=start)
+    else:
+        end = raw.index(b"\n)", start)
+        txt = raw[start:end].replace(b"(", b" ").replace(b")", b" ")
+        arr = np.array(txt.split(), dtype=float)
+    return arr.reshape(n, ncomp) if ncomp == 3 else arr.copy()

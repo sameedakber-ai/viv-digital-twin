@@ -1,0 +1,194 @@
+# Decisions and deviations
+
+Every default taken, every deviation from the original specification and every
+downscaling step, in the order they were made. Numbers live in
+`configs/default.yaml`; this file says why.
+
+## Environment
+
+- OpenFOAM 12 (openfoam.org), Ubuntu package `openfoam12` version 20250206,
+  `linux64GccDPInt32Opt`. Python 3.11.15 via uv 0.12.3; torch 2.15.0 (CPU
+  build). All versions are pinned in `uv.lock`.
+- Hardware: Intel i7-6820HQ (2 physical cores, 4 threads), 16 GB RAM, WSL2. Up
+  to 3 concurrent single-process OpenFOAM runs (`compute.n_workers`); 3 torch
+  threads. The GPU (Quadro M2000M, compute capability 5.0) is not supported by
+  current torch builds, so all training is on CPU and the networks are sized
+  for it.
+- Reused code: the typed YAML loader, content-addressed cache, parallel runner,
+  plotting style and the template-rendered documentation check were copied
+  from the author's earlier projects and adapted. There is no cross-repository
+  dependency.
+
+## CFD model
+
+- Mesh: a 12-block structured O-grid (`src/vdt/mesh.py`), domain 10D upstream,
+  25D downstream, +/-10D laterally (blockage D / 20D = 5 %), one cell deep
+  (span 1 m). Three levels scale all cell counts by 0.7, 1.0 and 1.4 (coarse
+  11 652, medium 23 632, fine 46 608 cells).
+- Solver: `foamRun -solver incompressibleFluid`, laminar, PISO (one outer
+  corrector, two pressure correctors), backward time scheme, linearUpwind
+  convection, GAMG for pressure. Cost measurements on this machine: 0.032 s per
+  step on the coarse mesh with a fixed cylinder and 0.066 s with mesh motion,
+  so the full PIMPLE setting with two outer correctors (0.14 s per step on the
+  medium mesh) was dropped.
+- FSI coupling: `sixDoFRigidBodyMotion` with a `line` constraint along y, an
+  `orientation` constraint, a `linearSpring` restraint (stiffness from Ur) and,
+  for zeta > 0, a `linearDamper` (zeta = 0 here, so no damper). Every keyword
+  was checked against the OpenFOAM 12 source
+  (`src/rigidBodyMotion/sixDoFRigidBodyMotion`) and the `wingMotion2D_transient`
+  tutorial. Coupling is loose (the body is moved once per time step with the
+  forces of the previous step). With m* = 10 this is stable; no added-mass
+  instability was seen. The Newmark integrator (beta = 1/4, gamma = 1/2) is used.
+- `correctPhi` is off: there is no topology change, and switching it off saved
+  about 30 % of the moving-mesh cost (the pcorr solve started from a unit
+  residual every step).
+- Mesh motion: rigid within 1D of the cylinder wall, morphed out to 6D, fixed
+  beyond.
+- Initial condition of free runs: the developed fixed-cylinder flow at t = 300
+  D/U on the same mesh and time step (mapped with `mapFields -consistent`),
+  with the cylinder at rest at y = 0. The specification says "start from rest";
+  this is read as the structure starting from rest. It saves about 15 shedding
+  cycles of start-up per run. The fixed cylinder starts shedding after a short
+  transverse inlet pulse (v = 0.1 U for 5 <= t <= 10).
+- Settling criterion: the spread (max - min) of the last 11 per-cycle
+  amplitudes of y must be below max(1 % of their mean, 0.002 D). The absolute
+  floor was added for responses so small (A/D near 0.01) that cycle-to-cycle
+  noise exceeds 1 %. Runs that do not settle by t = 900 D/U are flagged and
+  recorded anyway.
+- Recording: 42 cycles at the response frequency measured over the settling
+  window, plus one, sampled every 0.3 D/U (about 18 to 22 snapshots per cycle;
+  20 for the fixed-cylinder period). The time step divides the sample interval
+  so snapshots fall exactly on solver steps.
+- OpenFOAM writes at absolute multiples of the write interval. Every solver
+  call therefore uses a write interval that divides both its start and end
+  times, so each call ends on a written time and the next call restarts from
+  it. Restart files include the old-time fields (`U_0`, `Uf_0`, `Vc0`,
+  `meshPhi`) and the rigid-body state, so restarts keep second-order time
+  stepping.
+
+## Sampling in the cylinder-attached frame
+
+- At every sample time during recording the solver writes U, p, vorticity and
+  the cell centres. Python interpolates them (linear, on the Delaunay
+  triangulation of the cell centres) directly at the body-frame grid points,
+  which lie in the lab frame at (x, y_b + y(t)): 161 x 81 points over
+  [-2D, 14D] x [-4D, 4D] (spacing 0.1D). Body-frame points with r < 0.6D are
+  masked. Why the body frame: it keeps the cylinder at a fixed grid location,
+  so POD modes and convolution filters do not have to represent the
+  translation of the body; the cost is that the far field appears to move with
+  -y(t), which is smooth and low-rank.
+- The first implementation sampled with an OpenFOAM `sets` function object on
+  a lab-frame grid with a 1D margin, then shifted each column by -y(t). On a
+  moving mesh that function object rebuilds its search tree and re-locates
+  every sample point after each mesh motion, i.e. every time step: recording
+  ran about 5 times slower than settling (5.6 s per snapshot). The two training
+  runs that had started recording that way were discarded. (OpenFOAM's
+  `boxUniform` set also fails with one point in z, so that version used an
+  explicit `points` set.) Python sampling costs about 0.12 s per snapshot.
+- Wake probes are read from the body-frame pressure field by bilinear
+  interpolation (8 candidate locations). Surface probes (4, at 0, 90, 180 and
+  270 degrees from the front stagnation point) are the cell values of the
+  wall-adjacent cells, which move rigidly with the cylinder
+  (`fixedLocations false`).
+- Stored per run: y, CL, CD at every solver step; vorticity, u and v on the
+  body-frame grid at every snapshot (float32), and the 8 wake and 4 surface
+  probe pressures. The pressure field itself is not stored.
+
+## Twin truth runs
+
+- Deviation: T2 and T3 change Ur through the spring stiffness, not through a
+  time-varying inlet velocity. At fixed fluid and structure, a change in U
+  changes Re and Ur together (Re = UD/nu, Ur = U/(f_n D)). The ROMs are trained
+  at Re = 100 and conditioned on Ur only, so an inlet-speed change would add an
+  unmodelled Re change and the twin's Ur estimate would no longer have a true
+  value. Changing the stiffness changes Ur at fixed Re; in dimensionless terms
+  it is a change in flow speed with the viscosity scaled to hold Re. The
+  `viv_varying_inlet` template of the specification is therefore not used.
+- The step of T2 is realised over one sample interval (0.3 D/U). The ramp of T3
+  is a staircase with a stiffness update every 1.5 D/U (5 snapshots).
+- Cycle counts of T1 to T3 are converted to time with the nominal
+  fixed-cylinder period 1/St_ref.
+- T1 (Ur = 5.55) is also the interpolation test case at that Ur (one run,
+  60 cycles). Both uses are held out from training and tuning.
+
+## Reduced-order models
+
+- Field: vorticity. It is a single scalar, it is zero in the free stream so the
+  far field carries no energy, and it shows the vortex street directly. The
+  cost is that thin shear layers need more POD modes than u and v would.
+- DMD: one exact-DMD operator per training run on the scaled POD state
+  (coefficients and y), the nearest training Ur at test time. No operator
+  interpolation.
+- LSTM dynamics (both DL-ROMs): residual map x_{k+1} = x_k + W h_{k+1} on the
+  standardised state, Ur as an extra input. Training: teacher forcing, then
+  rollout training with a horizon growing from 1 to 40 steps (a curriculum);
+  Gaussian input noise (0.02 in scaled units) during teacher-forced steps; the
+  checkpoint with the lowest validation rollout error (rollout phase only) is
+  kept. Validation is the last 20 % of each training run by time.
+- CAE: four stride-2 convolutions to a linear latent layer and the mirror
+  decoder. Latent dimension chosen from {8, 16, 32} as the smallest whose
+  validation reconstruction error is within 5 % of the best. CPU budget: the
+  autoencoder sees every third training snapshot (about 7 per cycle) for 30
+  epochs; a CPU benchmark gave about 1.3 s per batch of 32 while the CFD
+  campaign was running.
+
+## Metrics (fixed before training)
+
+- Field error e(t) = ||w_pred - w||_2 / ||w||_2 over fluid points (full-field
+  norm); the fluctuation-normalised error (denominator ||w - mean_t(w)||) is
+  reported alongside. Error at horizon h cycles is the mean of e over the cycle
+  (h - 1, h]; the cycle length is the run's measured response period.
+- Rollouts start after a 20-snapshot warm-up (about one cycle) taken from the
+  test run and encoded by each model's own encoder; every model uses the same
+  window. One rollout per test run, to the end of the run (41 cycles).
+- y amplitude and frequency errors: mean per-cycle amplitude and mean-crossing
+  frequency over the first 10 rollout cycles, relative to the CFD values.
+- The "better DL-ROM" (for the E1 gates and for the twin) is the one with the
+  lower median interpolation field error at 5 cycles.
+
+## Twin
+
+- Augmented state: scaled ROM state (latent and y), Ur and the LSTM hidden and
+  cell states (`hidden_update: augmented`). The analysis updates (h, c)
+  through their ensemble cross-covariance with the observations.
+- Probe observation operator: ridge regression on the scaled state plus the
+  pairwise products of its 12 leading principal components, fitted on the
+  training split, ridge weight chosen on the validation split.
+- Noise: sigma_y = 0.01 D; sigma_p = 5 % of the RMS of each probe's
+  fluctuation about its mean (the mean pressure depends on the arbitrary
+  reference p = 0 at the outlet, so the fluctuation RMS is the meaningful
+  scale). Noise is drawn from fixed seeds.
+- Initial ensemble: Ur ~ N(6.5, 1.5^2) clipped to the training range [3, 10];
+  each member is warmed up on a random window of a random training run, so the
+  twin starts with no knowledge of the truth state, phase or Ur. Ur follows a
+  random walk with 1 % relative step per snapshot and is clipped to the
+  training range after each analysis.
+- Open-loop baseline: the same ROM warmed up on the first 20 truth snapshots
+  and given the true initial Ur (an optimistic baseline: it knows the state,
+  the phase and Ur at the start).
+- Inflation: chosen on the training run at Ur = 5.4 (5 seeds) from
+  {1.0, 1.02, 1.05, 1.1, 1.2, 1.3} as the value with the lowest field error
+  among those whose y coverage lies in [75 %, 97 %], else the value with
+  coverage closest to 90 %. Never tuned on truth runs.
+- Coverage: y and probes use the one-step predictive interval (forecast
+  ensemble plus observation noise) against the noisy readings; Ur uses the
+  analysis ensemble against the true Ur. The first 5 cycles are excluded
+  (spin-up). Coverage is pooled over 20 noise seeds.
+- T1 gates use the window [10, 11) cycles after the twin starts. The Ur
+  interval check uses the step nearest to 10 cycles.
+- T2 lag: the time after the step from which the ensemble-mean Ur stays within
+  5 % of the new value to the end of the run, in cycles of the post-step
+  response period.
+- Virtual sensing: probes only (no displacement), k in {1, 2, 4, 8}, the first
+  k of the order [2, 3, 0, 1, 4, 5, 6, 7]; field error averaged after 10 cycles.
+
+## Process
+
+- Before the freeze the whole pipeline was built and debugged on the analytic
+  toy backend. One check with a better-trained toy ROM (not part of the
+  results) confirmed that the twin can estimate Ur on the toy: Ur 5.246 against
+  5.25, y coverage 0.87 at 90 % nominal.
+- While the E0 medium-mesh runs were still going, idle cores started campaign
+  training runs on the production setting. They are used only because E0
+  passed on that setting (see E0 results); had the E0 mesh or time-step checks
+  failed, they would have been rerun.

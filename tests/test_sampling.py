@@ -64,3 +64,40 @@ def test_bilinear_exact_for_bilinear_field() -> None:
     np.testing.assert_allclose(
         bilinear(g, f, pts), 1 + 2 * pts[:, 0] - pts[:, 1] + 0.5 * pts[:, 0] * pts[:, 1]
     )
+
+
+def test_body_frame_sampling_from_scattered_cells() -> None:
+    """Linear fields are reproduced exactly; smooth fields to interpolation accuracy."""
+    from vdt.sampling import sample_body_frame
+
+    g = make_grid(-2, 14, -4, 4, 81, 41, margin=1.0, mask_radius=0.6)
+    rng = np.random.default_rng(0)
+    pts = np.column_stack([rng.uniform(-4, 16, 30000), rng.uniform(-7, 7, 30000)])
+    pts = pts[np.hypot(pts[:, 0], pts[:, 1]) > 0.5]  # no cells inside the cylinder
+    yc = -0.37
+    lin = 1 + 0.5 * pts[:, 0] - 2 * pts[:, 1]
+    smooth = np.sin(0.8 * pts[:, 0]) * np.cos(0.6 * pts[:, 1])
+    body = sample_body_frame(g, pts, np.column_stack([lin, smooth]), yc)
+    xb, yb = np.meshgrid(g.x, g.y)
+    fluid = ~g.mask
+    np.testing.assert_allclose(body[0][fluid], (1 + 0.5 * xb - 2 * (yb + yc))[fluid], atol=1e-9)
+    err = np.abs(body[1] - np.sin(0.8 * xb) * np.cos(0.6 * (yb + yc)))[fluid]
+    assert err.max() < 0.02
+    assert (body[:, g.mask] == 0).all()
+
+
+def test_read_internal_field_ascii_and_binary(tmp_path) -> None:
+    from vdt.sampling import read_internal_field
+
+    vec = np.array([[1.0, 2.0, 3.0], [4.5, -5.0, 6.25]])
+    head = "FoamFile\n{{\n    format      {};\n    class       volVectorField;\n}}\n"
+    asc = (
+        head.format("ascii")
+        + "internalField   nonuniform List<vector> \n2\n(\n(1 2 3)\n(4.5 -5 6.25)\n)\n;\n"
+    )
+    (tmp_path / "Ua").write_text(asc)
+    np.testing.assert_allclose(read_internal_field(tmp_path / "Ua"), vec)
+    binr = (head.format("binary") + "internalField   nonuniform List<vector> 2(").encode()
+    binr += vec.astype("<f8").tobytes() + b");\n"
+    (tmp_path / "Ub").write_bytes(binr)
+    np.testing.assert_allclose(read_internal_field(tmp_path / "Ub"), vec)
