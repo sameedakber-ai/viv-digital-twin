@@ -20,11 +20,15 @@ from vdt.experiments.e0_verify import specs as e0_specs
 repo = Path(__file__).resolve().parents[1]
 cfg = load_config(repo / "configs" / "default.yaml")
 sim = make_simulator(cfg, Paths(repo))
-specs = [s for g in campaign_specs(cfg).values() for s in g] + [e0_specs(cfg, sim)["free"]["production"]]
+specs = [s for g in campaign_specs(cfg).values() for s in g] + [
+    e0_specs(cfg, sim)["free"]["production"]
+]
 
 
 def busy(d: Path) -> bool:
-    for pid in subprocess.run(["pgrep", "-x", "foamRun"], capture_output=True, text=True).stdout.split():
+    for pid in subprocess.run(
+        ["pgrep", "-x", "foamRun"], capture_output=True, text=True
+    ).stdout.split():
         try:
             if os.readlink(f"/proc/{pid}/cwd") == str(d):
                 return True
