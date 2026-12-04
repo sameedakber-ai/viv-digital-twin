@@ -223,14 +223,34 @@ def _merge_rows(rows: list[np.ndarray]) -> np.ndarray:
     return out if out is not None else np.zeros((0, 1))
 
 
+def _numeric_rows(path: Path, ncols: int) -> np.ndarray:
+    """Rows of a whitespace-separated data file with exactly ``ncols`` numbers.
+
+    Comment lines, NUL bytes and malformed lines (e.g. a line cut by a crash)
+    are skipped. Parentheses are treated as whitespace.
+    """
+    text = path.read_bytes().replace(b"\x00", b"").decode(errors="replace")
+    rows = []
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        parts = line.replace("(", " ").replace(")", " ").split()
+        if len(parts) != ncols:
+            continue
+        try:
+            rows.append([float(v) for v in parts])
+        except ValueError:
+            continue
+    return np.asarray(rows, dtype=float).reshape(-1, ncols)
+
+
 def parse_force_coeffs(case: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(t, CD, CL) from every restart piece of ``postProcessing/forceCoeffs``."""
     rows = []
     for d in _time_dirs(case / "postProcessing" / "forceCoeffs"):
         f = d / "forceCoeffs.dat"
         if f.exists() and f.stat().st_size:
-            a = np.loadtxt(f, comments="#", ndmin=2)
-            rows.append(a)
+            rows.append(_numeric_rows(f, 6))  # Time Cm Cd Cl Cl(f) Cl(r)
     a = _merge_rows(rows)
     if a.shape[1] < 4:
         raise ValueError(f"no force coefficients in {case}")
@@ -244,15 +264,10 @@ def parse_motion_state(case: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         f = d / "sixDoFRigidBodyState.dat"
         if not f.exists():
             continue
-        vals = []
-        for line in f.read_text().splitlines():
-            if not line or line.startswith("#"):
-                continue
-            parts = line.replace("(", " ").replace(")", " ").split()
-            # time, centreOfRotation(3), centreOfMass(3), rotation(3), velocity(3), omega(3)
-            vals.append((float(parts[0]), float(parts[2]), float(parts[11])))
-        if vals:
-            rows.append(np.asarray(vals))
+        # time, centreOfRotation(3), centreOfMass(3), rotation(3), velocity(3), omega(3)
+        a = _numeric_rows(f, 16)
+        if len(a):
+            rows.append(a[:, [0, 2, 11]])
     a = _merge_rows(rows)
     if a.shape[1] < 3:
         return np.zeros(0), np.zeros(0), np.zeros(0)

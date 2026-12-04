@@ -14,7 +14,13 @@ Deep-learning reduced-order models (DL-ROMs) predict unsteady flow and fluid-str
 
 *T2: the reduced velocity steps from {{ s.e2.T2.ur0 | f(2) }} into the lock-in band. Truth (synthetic: a CFD run no model saw), the open-loop ROM that keeps the initial Ur, and the EnKF twin with 90 % bands.*
 
-{% include_gates %}
+### Gates (targets frozen before training)
+
+| id | criterion | target | value | status |
+|---|---|---|---|---|
+{% for g in s.gates %}
+| {{ g.id }} | {{ g.name }} | {{ g.target }} | {{ g.value }} | {{ g.status }} |
+{% endfor %}
 
 ## Findings
 
@@ -42,7 +48,19 @@ make test      # unit and integration tests (no OpenFOAM)
 
 Measured run times on one laptop CPU (Intel i7-6820HQ, 2 cores, 3 concurrent runs):
 
-{% include_runtimes %}
+{% set rt = s.runtimes %}
+| stage | time |
+|---|---|
+| one CFD run (mean of recorded runs, solver time) | {{ rt.cfd_wall_mean_min | f(0) }} min |
+| all recorded CFD runs (solver time) | {{ rt.cfd_wall_total_h | f(1) }} h |
+{% if rt.train_pod_lstm_min is defined %}
+| POD-LSTM training | {{ rt.train_pod_lstm_min | f(1) }} min |
+| CAE training, all latent candidates | {{ rt.train_cae_min | f(1) }} min |
+| CAE-LSTM training | {{ rt.train_cae_lstm_min | f(1) }} min |
+{% endif %}
+{% if rt.twin_wall_per_step is defined %}
+| one twin step (N = 50) | {{ (rt.twin_wall_per_step * 1000) | f(1) }} ms |
+{% endif %}
 
 ## Limitations
 
