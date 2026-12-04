@@ -224,6 +224,20 @@ downscaling step, in the order they were made. Numbers live in
   gate at 5 cycles, so the gate would have measured truncation rather than
   dynamics. 99.9 % (r = 45 on those runs) leaves 2.8 %. The specification
   asks for 99 % or more; 99.9 % is used. No test or truth run was used.
+- First full training (all eight training runs; validation data only):
+  r = 130 POD modes for 99.9 % energy. The POD-LSTM did not learn (validation
+  rollout error 0.81 in scaled units, against 0.0013 for the CAE-LSTM)
+  because each POD coefficient had been standardised to unit variance, so the
+  130 modes, most of them tiny, weighed equally in the loss. Fix: one common
+  scale for all POD coefficients (`rom.pod_common_scale`), so a squared error
+  in scaled units is proportional to the field L2 error. The CAE validation
+  reconstruction error was 15.6 %, 12.0 % and 10.5 % for latent sizes 8, 16
+  and 32 and still falling, so no CAE-LSTM could meet the 10 % gate. Changes:
+  latent 64 added to the candidates, 60 epochs instead of 30, every second
+  training snapshot instead of every third (each candidate trained in about
+  3.5 minutes, well inside the budget). Both are hyperparameter changes made
+  on validation data after the freeze; no test or truth run was used. The
+  first models are kept outside the repository.
 - DMD: one exact-DMD operator per training run on the scaled POD state
   (coefficients and y), the nearest training Ur at test time. No operator
   interpolation.
