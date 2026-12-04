@@ -145,7 +145,7 @@ rom:
   val_fraction: 0.2       # last fraction of each training run (by time) for validation
   horizons_cycles: [1, 5, 10, 20, 40]
   amp_cycles: 10          # y amplitude and frequency errors over the first 10 rollout cycles
-  pod_energy: 0.99
+  pod_energy: 0.999       # 99 % left a validation truncation error of 8.7 % (docs/DECISIONS.md)
   dmd:
     mode: nearest         # one fit per training Ur, nearest neighbour at test time
     rank: 0               # 0: use all POD modes kept

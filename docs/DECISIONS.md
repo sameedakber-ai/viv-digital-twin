@@ -217,6 +217,13 @@ downscaling step, in the order they were made. Numbers live in
 - Field: vorticity. It is a single scalar, it is zero in the free stream so the
   far field carries no energy, and it shows the vortex street directly. The
   cost is that thin shear layers need more POD modes than u and v would.
+- POD energy, changed after the freeze and before any training (a
+  hyperparameter, not a target): with the first three training runs, keeping
+  99 % of the fluctuation energy (r = 29) left a mean projection error of 8.7 %
+  on the validation split (the end of each training run), close to the 10 %
+  gate at 5 cycles, so the gate would have measured truncation rather than
+  dynamics. 99.9 % (r = 45 on those runs) leaves 2.8 %. The specification
+  asks for 99 % or more; 99.9 % is used. No test or truth run was used.
 - DMD: one exact-DMD operator per training run on the scaled POD state
   (coefficients and y), the nearest training Ur at test time. No operator
   interpolation.
