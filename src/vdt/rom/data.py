@@ -95,8 +95,17 @@ class Scaler:
     std: np.ndarray
 
     @classmethod
-    def fit(cls, x: np.ndarray, floor: float = 1e-8) -> Scaler:
-        return cls(mean=x.mean(axis=0), std=np.maximum(x.std(axis=0), floor))
+    def fit(cls, x: np.ndarray, floor: float = 1e-8, common: int = 0) -> Scaler:
+        """Standardise each column; the first ``common`` columns share one scale.
+
+        A shared scale (the largest standard deviation among them) keeps the
+        relative size of POD coefficients, so a squared error in scaled units
+        is proportional to the field L2 error.
+        """
+        std = np.maximum(x.std(axis=0), floor)
+        if common:
+            std[:common] = std[:common].max()
+        return cls(mean=x.mean(axis=0), std=std)
 
     def fwd(self, x: np.ndarray) -> np.ndarray:
         return (x - self.mean) / self.std

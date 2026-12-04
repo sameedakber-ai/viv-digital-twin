@@ -212,6 +212,7 @@ class ROMConfig:
     val_fraction: float
     horizons_cycles: list[int]
     amp_cycles: int
+    pod_common_scale: bool
     pod_energy: float
     dmd: DMDConfig
     lstm: LSTMConfig

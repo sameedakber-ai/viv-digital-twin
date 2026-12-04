@@ -145,6 +145,7 @@ rom:
   val_fraction: 0.2       # last fraction of each training run (by time) for validation
   horizons_cycles: [1, 5, 10, 20, 40]
   amp_cycles: 10          # y amplitude and frequency errors over the first 10 rollout cycles
+  pod_common_scale: true  # one scale for all POD coefficients (loss ~ field L2 error)
   pod_energy: 0.999       # 99 % left a validation truncation error of 8.7 % (docs/DECISIONS.md)
   dmd:
     mode: nearest         # one fit per training Ur, nearest neighbour at test time
@@ -166,12 +167,12 @@ rom:
     val_steps: 120        # free steps of each validation rollout
   cae:
     channels: [8, 16, 32, 32]
-    latent_candidates: [8, 16, 32]
+    latent_candidates: [8, 16, 32, 64]
     latent_slack: 0.05    # smallest d within 5 % of the best validation error
-    epochs: 30
+    epochs: 60
     lr: 1.0e-3
     batch: 32
-    snapshot_stride: 3    # every 3rd training snapshot (about 7 per cycle) for the autoencoder (CPU budget)
+    snapshot_stride: 2    # every 2nd training snapshot (about 9 per cycle) for the autoencoder (CPU budget)
 
 twin:
   ensemble: 50

@@ -136,7 +136,9 @@ def fit_or_load(cfg: Config, paths: Paths, train: list[Series]) -> dict[str, Any
         pod = POD.fit(np.concatenate([s.field for s in tr]), mask, cfg.rom.pod_energy)
         np.savez_compressed(d / "pod.npz", **pod.to_npz())
         info["pod"] = {"r": pod.r, "seconds": time.time() - t0}
-    sc_pod = _scaler(d / "scaler_pod.json", have, lambda: _fit_scaler(pod, tr))
+    sc_pod = _scaler(
+        d / "scaler_pod.json", have, lambda: _fit_scaler(pod, tr, cfg.rom.pod_common_scale)
+    )
     xs_tr_pod = [sc_pod.fwd(np.column_stack([pod.encode(s.field), s.y])) for s in tr]
     xs_va_pod = [sc_pod.fwd(np.column_stack([pod.encode(s.field), s.y])) for s in va]
 
@@ -216,8 +218,10 @@ def _mask_of(paths: Paths, cfg: Config, train: list[Series]) -> np.ndarray:
     return sim.grid.mask
 
 
-def _fit_scaler(enc: Any, tr: list[Series]) -> Scaler:
-    return Scaler.fit(np.vstack([np.column_stack([enc.encode(s.field), s.y]) for s in tr]))
+def _fit_scaler(enc: Any, tr: list[Series], common: bool = False) -> Scaler:
+    """Scaler of [latent, y]; POD coefficients share one scale (energy weighting)."""
+    x = np.vstack([np.column_stack([enc.encode(s.field), s.y]) for s in tr])
+    return Scaler.fit(x, common=enc.r if common else 0)
 
 
 def _scaler(path, have: bool, fit) -> Scaler:

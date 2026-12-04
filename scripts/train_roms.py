@@ -11,6 +11,8 @@ import logging
 import sys
 from pathlib import Path
 
+from threadpoolctl import threadpool_limits
+
 from vdt.config import load_config
 from vdt.experiments.common import Paths
 from vdt.experiments.e1_rom import fit_or_load, load_group
@@ -23,6 +25,7 @@ if len(sys.argv) > 1:  # optional thread count, to share the CPU with running CF
         cfg, compute=dataclasses.replace(cfg.compute, torch_threads=int(sys.argv[1]))
     )
 paths = Paths(repo)
+threadpool_limits(cfg.compute.torch_threads)
 train = load_group(cfg, paths, "train")
 out = fit_or_load(cfg, paths, train)
 print({k: v for k, v in out["info"].items() if not isinstance(v, dict)})
