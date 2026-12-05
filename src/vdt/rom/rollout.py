@@ -66,6 +66,43 @@ def at_horizons(e: np.ndarray, steps_per_cycle: float, horizons: list[int]) -> d
     return out
 
 
+def aligned_errors(
+    pred: np.ndarray,
+    true: np.ndarray,
+    mask: np.ndarray,
+    steps_per_cycle: float,
+    horizons: list[int],
+) -> dict[int, float]:
+    """Phase-aligned field error at each horizon (cycle (h - 1, h]).
+
+    Within each evaluation cycle the prediction is shifted by the lag l (at
+    most half a cycle either way) that minimises the mean relative error over
+    the cycle: min_l mean_t ||pred(t + l) - true(t)|| / ||true(t)||. This
+    removes a phase drift and keeps the error of shape and amplitude. Reported
+    next to the raw error, not instead of it.
+    """
+    keep = ~mask
+    P, T = pred[:, keep], true[:, keep]
+    tn = np.linalg.norm(T, axis=1)
+    L = round(steps_per_cycle / 2)
+    out = {}
+    for h in horizons:
+        a, b = round((h - 1) * steps_per_cycle), round(h * steps_per_cycle)
+        if b > len(T) or b <= a:
+            out[h] = float("nan")
+            continue
+        best = np.inf
+        for lag in range(-L, L + 1):
+            lo, hi = max(a, -lag), min(b, len(P) - lag)
+            if hi - lo < (b - a) // 2:
+                continue
+            t = np.arange(lo, hi)
+            e = np.linalg.norm(P[t + lag] - T[t], axis=1) / np.maximum(tn[t], 1e-30)
+            best = min(best, float(e.mean()))
+        out[h] = best
+    return out
+
+
 def amp_freq_errors(
     y_pred: np.ndarray, y_true: np.ndarray, dt: float, n_steps: int
 ) -> dict[str, float]:
@@ -114,6 +151,9 @@ def evaluate(r: Rollout, mask: np.ndarray, horizons: list[int], amp_cycles: int)
         "e_fluct": e_fluct,
         "field_err": at_horizons(e_full, r.steps_per_cycle, horizons),
         "field_err_fluct": at_horizons(e_fluct, r.steps_per_cycle, horizons),
+        "field_err_aligned": aligned_errors(
+            r.field_pred, r.field_true, mask, r.steps_per_cycle, horizons
+        ),
         "y": amp_freq_errors(r.y_pred, r.y_true, r.dt, n_amp),
         "phase_drift": phase_at_horizons(r.y_pred, r.y_true, r.steps_per_cycle, horizons),
     }

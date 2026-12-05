@@ -90,3 +90,47 @@ def test_cae_lstm_overfits_oscillator() -> None:
 def test_choose_latent() -> None:
     assert choose_latent({8: 0.10, 16: 0.098, 32: 0.097}, 0.05) == 8
     assert choose_latent({8: 0.20, 16: 0.10, 32: 0.099}, 0.05) == 16
+
+
+def test_aligned_error_removes_a_pure_phase_shift() -> None:
+    from vdt.rom.rollout import aligned_errors, relative_errors
+
+    f, _, mask = oscillator_fields(n=200)
+    shifted = np.roll(f, 3, axis=0)  # the same wave, three steps late
+    raw = relative_errors(shifted[20:], f[20:], mask).mean()
+    al = aligned_errors(shifted[20:], f[20:], mask, 18.5, [2, 5])
+    assert raw > 0.3
+    assert al[2] < 1e-6 and al[5] < 1e-6
+
+
+def test_phase_amplitude_rom_fits_and_interpolates() -> None:
+    import dataclasses
+
+    from vdt.rom.data import Series
+    from vdt.rom.phase_amp import PhaseAmpROM
+
+    series = []
+    for ur in (4.0, 5.0, 6.0):
+        f_, y_, mask = oscillator_fields(n=240)
+        amp = 0.4 + 0.05 * ur
+        s = Series(
+            label=f"u{ur}",
+            ts=0.3 * np.arange(240),
+            field=f_ * amp,
+            y=y_ * amp,
+            ur=np.full(240, ur),
+            probes=np.column_stack([y_, -y_]),
+            dt=0.3,
+            period=1 / 0.18,
+        )
+        series.append(s)
+    x = np.linspace(0, 6, 24)
+    rom = PhaseAmpROM.build(series, mask, x, 0.999, 3, np.linspace(4.0, 6.0, 201), scaled=False)
+    assert abs(float(rom.freq(np.array([5.5]))[0]) - 0.18) < 2e-3
+    s = dataclasses.replace(series[1])
+    f, _y = rom.rollout_fields(s.field[:10], s.y[:10], 5.0, 0.3, 60)
+    err = np.linalg.norm(f - s.field[10:70]) / np.linalg.norm(s.field[10:70])
+    assert err < 0.1
+    # amplitude in between the training values follows the interpolation
+    _, y55 = rom.fields(np.linspace(0, 2 * np.pi, 50), np.full(50, 5.5))
+    assert abs(np.ptp(y55) / 2 - 0.5 * (0.4 + 0.05 * 5.5)) < 0.03
