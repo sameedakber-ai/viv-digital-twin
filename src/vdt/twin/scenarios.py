@@ -17,7 +17,8 @@ Cycle (one snapshot interval):
    (``frozen``: h and c are left as forecast). The analysis updates h and c
    through their ensemble cross-covariance with the observations, so the LSTM
    memory stays consistent with the corrected state.
-4. Ur is clipped to the training range (the ROM is not valid outside it).
+4. Ur is clipped to the training range (the ROM is not valid outside it), and
+   the LSTM hidden state h to its range [-1, 1] (h = o tanh(c) by construction).
 
 Outputs per step: ensemble mean and quantiles of Ur, the analysis-mean field and
 y, and predictive quantiles of the next readings (forecast ensemble plus
@@ -178,7 +179,8 @@ def run_twin(
         if settings.hidden_update == "augmented":
             ha = Za[n_x + 1 : n_x + 1 + L * H].reshape(L, H, N).transpose(0, 2, 1)
             ca = Za[n_x + 1 + L * H :].reshape(L, H, N).transpose(0, 2, 1)
-            h = torch.tensor(np.ascontiguousarray(ha), dtype=torch.float32)
+            # h = o * tanh(c) lies in [-1, 1] by construction; keep the analysis there
+            h = torch.tensor(np.clip(np.ascontiguousarray(ha), -1.0, 1.0), dtype=torch.float32)
             c = torch.tensor(np.ascontiguousarray(ca), dtype=torch.float32)
         x = torch.tensor(xa, dtype=torch.float32)
         # ---- record

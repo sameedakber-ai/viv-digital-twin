@@ -143,9 +143,14 @@ def run(cfg: Config, paths: Paths) -> dict[str, Any]:
             o = run_twin(rom, probe_op, tune, x_tr, default, st, cfg.seed + 7919 * i + 17)
             m = spinup_mask(o, tune.period, tw.spinup_cycles)
             cov.append(coverages(o, m, default)["y"])
-            err.append(float(np.mean(o.field_err[m])))
+            e = float(np.mean(o.field_err[m]))
+            err.append(e if np.isfinite(e) else float("inf"))  # a diverged run counts as infinite
         tune_rows.append(
-            {"inflation": lam, "cov_y": float(np.mean(cov)), "field_err": float(np.mean(err))}
+            {
+                "inflation": lam,
+                "cov_y": float(np.nan_to_num(np.mean(cov), nan=0.0)),
+                "field_err": float(np.mean(err)),
+            }
         )
     ok = [r for r in tune_rows if tg.twin_cover_lo <= r["cov_y"] <= tg.twin_cover_hi]
     chosen = (
