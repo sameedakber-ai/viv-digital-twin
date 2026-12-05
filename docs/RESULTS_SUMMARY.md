@@ -138,3 +138,77 @@ Ensemble size (T1):
 - CFD: 14 recorded runs, mean 118 min, longest 178 min, total 27.5 h of solver time.
 - Training: POD-LSTM 7.5 min, CAE candidates 57.6 min, CAE-LSTM 7.0 min.
 - One twin step: 35.91 ms (real-time factor 8 with D/U = 1 s); one CFD snapshot interval: 4.22 s (real-time factor 0.071).
+
+## v2
+
+Gates of v1 and v2 (v2: phase-amplitude ROM and twin; E0 unchanged):
+
+| id | target | v1 | v2, 8 values | v2, 12 values |
+|---|---|---|---|---|
+| E0-St | within 3 % | 0.1681 (1.9 %) (pass) | 0.1681 (1.9 %) (pass) | 0.1681 (1.9 %) (pass) |
+| E0-CD_mean | within 5 % | 1.3863 (4.5 %) (pass) | 1.3863 (4.5 %) (pass) | 1.3863 (4.5 %) (pass) |
+| E0-CL_rms | within 5 % | 0.2439 (6.7 %) (FAIL) | 0.2439 (6.7 %) (FAIL) | 0.2439 (6.7 %) (FAIL) |
+| E0-fixed_mesh-St | < 1 % | 0.48 % (pass) | 0.48 % (pass) | 0.48 % (pass) |
+| E0-fixed_mesh-CD_mean | < 2 % | 0.21 % (pass) | 0.21 % (pass) | 0.21 % (pass) |
+| E0-fixed_time-St | < 1 % | 0.15 % (pass) | 0.15 % (pass) | 0.15 % (pass) |
+| E0-fixed_time-CD_mean | < 2 % | 0.26 % (pass) | 0.26 % (pass) | 0.26 % (pass) |
+| E0-free_mesh-f | < 1 % | 0.00 % (pass) | 0.00 % (pass) | 0.00 % (pass) |
+| E0-free_mesh-CD_mean | < 2 % | 2.59 % (FAIL) | 2.59 % (FAIL) | 2.59 % (FAIL) |
+| E0-free_mesh-A_mean | < 3 % | 3.83 % (FAIL) | 3.83 % (FAIL) | 3.83 % (FAIL) |
+| E0-free_time-f | < 1 % | 0.10 % (pass) | 0.10 % (pass) | 0.10 % (pass) |
+| E0-free_time-CD_mean | < 2 % | 1.92 % (pass) | 1.92 % (pass) | 1.92 % (pass) |
+| E0-free_time-A_mean | < 3 % | 4.97 % (FAIL) | 4.97 % (FAIL) | 4.97 % (FAIL) |
+| E0-mesh-quality | non-orth <= 70, skewness <= 4 | 48.4, 0.53 (pass) | 48.4, 0.53 (pass) | 48.4, 0.53 (pass) |
+| E0-lockin | |f/f_n - 1| <= 0.1 on >= 2 Ur | [4.4, 7.3] (pass) | [4.4, 7.3] (pass) | [4.4, 7.3] (pass) |
+| E0-peak | 0.44 to 0.66 | 0.627 at Ur = 4.8 (pass) | 0.627 at Ur = 4.8 (pass) | 0.627 at Ur = 4.8 (pass) |
+| E1-field5 | <= 10 % | 100.1 % (FAIL) | 69.8 % (FAIL) | 64.9 % (FAIL) |
+| E1-amp | <= 5 % | 44.3 % (FAIL) | 3.8 % (pass) | 3.1 % (pass) |
+| E1-freq | <= 2 % | 4.54 % (FAIL) | 2.19 % (FAIL) | 1.83 % (pass) |
+| E2-T1-ratio | <= 0.5 | 0.632 (FAIL) | 1.143 (FAIL) | 1.284 (FAIL) |
+| E2-T1-ur | <= 5 % | 4.23 % (pass) | 1.38 % (pass) | 0.63 % (pass) |
+| E2-T1-cover | >= 80 % of seeds | 45 % (FAIL) | 100 % (pass) | 100 % (pass) |
+| E2-T2-lag | <= 10 cycles | not re-converged (median over seeds) (FAIL) | 26.6 cycles (FAIL) | 8.7 cycles (pass) |
+| E2-cover-y | 75 % to 97 % | 67.2 % (FAIL) | 99.9 % (FAIL) | 99.9 % (FAIL) |
+
+ROM errors at unseen Ur (median of the interpolation cases; raw and phase-aligned field error after 1, 5, 10, 20 and 40 cycles):
+
+| training values | model | raw | phase-aligned | amplitude error | frequency error |
+|---|---|---|---|---|---|
+| 8 | dmd | 83 %, 132 %, 149 %, 147 %, 144 % | 82 %, 83 %, 82 %, 79 %, 77 % | 5.1 % | 4.07 % |
+| 8 | pod_lstm | 38 %, 100 %, 109 %, 108 %, 106 % | 34 %, 43 %, 78 %, 90 %, 93 % | 44.3 % | 4.54 % |
+| 8 | cae_lstm | 48 %, 126 %, 127 %, 131 %, 133 % | 40 %, 45 %, 44 %, 45 %, 46 % | 11.4 % | 5.83 % |
+| 8 | phase_amp | 53 %, 70 %, 85 %, 85 %, 103 % | 52 %, 54 %, 49 %, 53 %, 54 % | 3.8 % | 2.19 % |
+| 12 | dmd | 89 %, 125 %, 145 %, 140 %, 142 % | 88 %, 71 %, 70 %, 68 %, 66 % | 6.4 % | 4.15 % |
+| 12 | pod_lstm | 25 %, 54 %, 72 %, 90 %, 107 % | 24 %, 45 %, 50 %, 56 %, 68 % | 22.7 % | 2.01 % |
+| 12 | phase_amp | 51 %, 65 %, 58 %, 77 %, 94 % | 47 %, 47 %, 49 %, 49 %, 50 % | 3.1 % | 1.83 % |
+
+Per interpolation case, field error after 5 cycles (raw):
+
+| training values | case | Ur | DMD | POD-LSTM | CAE-LSTM | phase-amplitude |
+|---|---|---|---|---|---|---|
+| 8 | interp_ur4.60 | 4.6 | 175 % | 95 % | 139 % | 109 % |
+| 8 | T1 | 5.55 | 103 % | 47 % | 37 % | 27 % |
+| 8 | interp_ur6.25 | 6.25 | 146 % | 105 % | 120 % | 31 % |
+| 8 | interp_ur7.80 | 7.8 | 118 % | 106 % | 133 % | 129 % |
+| 12 | interp_ur4.60 | 4.6 | 178 % | 88 % | n/a | 105 % |
+| 12 | T1 | 5.55 | 102 % | 14 % | n/a | 13 % |
+| 12 | interp_ur6.25 | 6.25 | 132 % | 20 % | n/a | 25 % |
+| 12 | interp_ur7.80 | 7.8 | 117 % | 101 % | n/a | 137 % |
+
+Twins with the v2 filter (tuned on the stitched training step; 20 seeds on T1 to T3):
+
+| training values | twin | Ur step, RTPS | T1 field (twin / open loop) | T1 Ur error | T2 lag (cycles) | T2 field (twin / open loop) | T3 field (twin / open loop) | coverage y T1 / T2 / T3 | step (ms) |
+|---|---|---|---|---|---|---|---|---|---|
+| 8 | POD-LSTM | 0.02, 0.75 | 83 % / 109 % | 4.8 % | n/a | 256 % / 118 % | 529 % / 109 % | 86 % / 37 % / 19 % | 27.5 |
+| 8 | phase-amplitude | 0.04, 0.25 | 31 % / 33 % | 1.4 % | 26.6 | 30 % / 106 % | 44 % / 105 % | 100 % / 81 % / 65 % | 8.6 |
+| 12 | POD-LSTM | 0.04, 0.75 | 54 % / 47 % | 1.5 % | n/a | 177 % / 80 % | 343 % / 95 % | 93 % / 69 % / 42 % | 27.2 |
+| 12 | phase-amplitude | 0.02, 0.75 | 16 % / 13 % | 0.6 % | 8.7 | 32 % / 95 % | 40 % / 93 % | 100 % / 62 % / 54 % | 6.8 |
+
+Virtual sensing (T1, probes only; field error after 10 cycles) and ensemble size (T1):
+
+| training values | twin | k = 1, 2, 4, 8 | N = 20, 50, 100, 200: field error | Ur error | y coverage |
+|---|---|---|---|---|---|
+| 8 | POD-LSTM | 97 %, 96 %, 100 %, 93 % | 43 %, 63 %, 68 %, 63 % | 18.4 %, 9.8 %, 7.2 %, 5.1 % | 49 %, 82 %, 86 %, 87 % |
+| 8 | phase-amplitude | 42 %, 37 %, 33 %, 30 % | 30 %, 31 %, 31 %, 31 % | 1.0 %, 1.3 %, 1.3 %, 1.3 % | 99 %, 100 %, 100 %, 100 % |
+| 12 | POD-LSTM | 59 %, 73 %, 61 %, 89 % | 38 %, 41 %, 43 %, 35 % | 3.5 %, 1.8 %, 2.2 %, 1.3 % | 79 %, 90 %, 92 %, 94 % |
+| 12 | phase-amplitude | 22 %, 17 %, 17 %, 14 % | 17 %, 17 %, 17 %, 16 % | 0.5 %, 0.4 %, 0.5 %, 0.5 % | 99 %, 100 %, 100 %, 100 % |

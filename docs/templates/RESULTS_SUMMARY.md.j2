@@ -110,3 +110,62 @@ Ensemble size (T1):
 {% if rt.twin_wall_per_step is defined %}
 - One twin step: {{ (rt.twin_wall_per_step * 1000) | f(2) }} ms (real-time factor {{ rt.twin_rtf | f(0) }} with D/U = 1 s); one CFD snapshot interval: {{ rt.cfd_wall_per_snapshot | f(2) }} s (real-time factor {{ rt.cfd_rtf | f(3) }}).
 {% endif %}
+
+{% set v2 = s.v2 %}
+{% if v2.available %}
+## v2
+
+Gates of v1 and v2 (v2: phase-amplitude ROM and twin; E0 unchanged):
+
+| id | target | v1 | v2, 8 values | {% if v2.has_12 %}v2, 12 values |{% endif %}
+
+|---|---|---|---|{% if v2.has_12 %}---|{% endif %}
+
+{% for r in v2.gate_table %}
+| {{ r.id }} | {{ r.target }} | {{ r.v1_value }} ({{ r.v1_status }}) | {{ r.v2_value }} ({{ r.v2_status }}) | {% if v2.has_12 %}{{ r.v2_12_value }} ({{ r.v2_12_status }}) |{% endif %}
+
+{% endfor %}
+
+ROM errors at unseen Ur (median of the interpolation cases; raw and phase-aligned field error after 1, 5, 10, 20 and 40 cycles):
+
+| training values | model | raw | phase-aligned | amplitude error | frequency error |
+|---|---|---|---|---|---|
+{% for tag, e in v2.e1.items() %}
+{% for m, v in e.interp.items() %}
+| {{ e.train_ur | length }} | {{ m }} | {% for h in ["1", "5", "10", "20", "40"] %}{{ v.field_err[h] | pct(0) }}{% if not loop.last %}, {% endif %}{% endfor %} | {% for h in ["1", "5", "10", "20", "40"] %}{{ v.field_err_aligned[h] | pct(0) }}{% if not loop.last %}, {% endif %}{% endfor %} | {{ v.amp_err | pct }} | {{ v.freq_err | pct(2) }} |
+{% endfor %}
+{% endfor %}
+
+Per interpolation case, field error after 5 cycles (raw):
+
+| training values | case | Ur | DMD | POD-LSTM | CAE-LSTM | phase-amplitude |
+|---|---|---|---|---|---|---|
+{% for tag, cs in v2.e1_cases.items() %}
+{% for c in cs %}
+| {{ 8 if tag == "v2_8ur" else 12 }} | {{ c.label }} | {{ c.ur }} | {{ c.field_err_5.dmd | pct(0) }} | {{ c.field_err_5.pod_lstm | pct(0) }} | {{ c.field_err_5.cae_lstm | pct(0) if c.field_err_5.cae_lstm is defined else "n/a" }} | {{ c.field_err_5.phase_amp | pct(0) }} |
+{% endfor %}
+{% endfor %}
+
+Twins with the v2 filter (tuned on the stitched training step; 20 seeds on T1 to T3):
+
+| training values | twin | Ur step, RTPS | T1 field (twin / open loop) | T1 Ur error | T2 lag (cycles) | T2 field (twin / open loop) | T3 field (twin / open loop) | coverage y T1 / T2 / T3 | step (ms) |
+|---|---|---|---|---|---|---|---|---|---|
+{% for tag, e in v2.e2.items() %}
+{% for kind in ["lstm", "pa"] %}
+{% set r = e[kind] %}
+| {{ 8 if tag == "v2_8ur" else 12 }} | {{ "POD-LSTM" if kind == "lstm" else "phase-amplitude" }} | {{ e.tuning[kind].ur_noise }}, {{ e.tuning[kind].rtps }} | {{ r.T1.field_err_twin | pct(0) }} / {{ r.T1.field_err_open | pct(0) }} | {{ r.T1.summary.ur_err_median | pct(1) }} | {{ r.T2.summary.lag_median_cycles | f(1) }} | {{ r.T2.field_err_twin | pct(0) }} / {{ r.T2.field_err_open | pct(0) }} | {{ r.T3.field_err_twin | pct(0) }} / {{ r.T3.field_err_open | pct(0) }} | {{ r.T1.coverage.y | pct(0) }} / {{ r.T2.coverage.y | pct(0) }} / {{ r.T3.coverage.y | pct(0) }} | {{ (r.speed.twin_wall_per_step * 1000) | f(1) }} |
+{% endfor %}
+{% endfor %}
+
+Virtual sensing (T1, probes only; field error after 10 cycles) and ensemble size (T1):
+
+{% set ns = v2.e2.v2_8ur.pa.ensemble_size | map(attribute="N") | join(", ") %}
+| training values | twin | k = 1, 2, 4, 8 | N = {{ ns }}: field error | Ur error | y coverage |
+|---|---|---|---|---|---|
+{% for tag, e in v2.e2.items() %}
+{% for kind in ["lstm", "pa"] %}
+{% set r = e[kind] %}
+| {{ 8 if tag == "v2_8ur" else 12 }} | {{ "POD-LSTM" if kind == "lstm" else "phase-amplitude" }} | {% for v in r.virtual_sensing %}{{ v.field_err_median | pct(0) }}{% if not loop.last %}, {% endif %}{% endfor %} | {% for v in r.ensemble_size %}{{ v.field_err_median | pct(0) }}{% if not loop.last %}, {% endif %}{% endfor %} | {% for v in r.ensemble_size %}{{ v.ur_err_median | pct(1) }}{% if not loop.last %}, {% endif %}{% endfor %} | {% for v in r.ensemble_size %}{{ v.cov_y_mean | pct(0) }}{% if not loop.last %}, {% endif %}{% endfor %} |
+{% endfor %}
+{% endfor %}
+{% endif %}

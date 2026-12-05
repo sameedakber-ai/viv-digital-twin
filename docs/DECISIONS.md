@@ -487,3 +487,18 @@ test or truth run was evaluated:
   outer PIMPLE correctors, the mesh and body moved in each
   (`scripts/tight_coupling.py`). It started in parallel with the extra runs,
   slowed them, and was paused until they had finished.
+
+## v2: results that changed the documents
+
+- The headline figure is now the v2 T2 result with twelve training values,
+  because that configuration meets the re-convergence gate (median 8.7
+  cycles). The v1 figure is kept below it, and the eight-value v2 figure next
+  to it.
+- Post hoc coupling check (Ur = 5.4, dt = 0.01, three outer correctors):
+  A/D = 0.540 against 0.595 with the loose coupling; the two loose runs
+  (dt = 0.01 and 0.005) extrapolate linearly to 0.538 at dt -> 0. The E0
+  amplitude sensitivity is the first-order error of the loose coupling. The
+  campaign was not rerun; the limitation is stated in the README. Solver time
+  2.5 h (three outer iterations per step).
+- CFD used by v2: four extra training runs (8.2 h of solver time, 4.4 h of
+  wall time) and the post hoc coupling run (2.5 h of solver time).

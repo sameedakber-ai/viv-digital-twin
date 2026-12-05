@@ -1,6 +1,6 @@
 # A digital twin of vortex-induced vibration
 
-A 2D CFD model of an elastically mounted cylinder (OpenFOAM, two-way fluid-structure coupling) generates training data for deep-learning reduced-order models (POD-LSTM, CAE-LSTM) and a linear DMD baseline, and an ensemble Kalman filter wraps the better model into a digital twin that assimilates sparse noisy sensors and estimates the reduced velocity. Most of the frozen targets are not met: the models do not interpolate between their training values of the reduced velocity, so the twin recovers a constant reduced velocity but does not track a changing one; every result and failure is reported below.
+A 2D CFD model of an elastically mounted cylinder (OpenFOAM, two-way fluid-structure coupling) generates training data for reduced-order models across the reduced velocity Ur, and an ensemble Kalman filter wraps a model into a digital twin that assimilates sparse noisy sensors and estimates Ur. In v1 the deep-learning models did not interpolate between training values of Ur and the twin could not follow a change; v2 adds a phase-amplitude ROM with Gaussian-process interpolation, a fixed filter and four more training runs, and now tracks a step in Ur, while several frozen targets still fail; every result is reported below.
 
 <!-- Generated from docs/templates/README.md.j2 by `make report`; edit the template, not this file. -->
 
@@ -11,6 +11,13 @@ A 2D CFD model of an elastically mounted cylinder (OpenFOAM, two-way fluid-struc
 v1 (tag `v1`) failed most gates because its models did not interpolate between the training values of Ur. v2 keeps every v1 gate unchanged and reuses every v1 CFD run. It adds a physics-structured ROM, fixes the filter and adds {{ v2.train_ur_extra | length }} training runs for a separate data ablation. All v2 settings were chosen on training runs only and frozen before the single evaluation on the test and truth runs (docs/DECISIONS.md).
 
 {% set e18 = v2.e1.v2_8ur %}{% set p8 = v2.e2.v2_8ur.pa %}{% set l8 = v2.e2.v2_8ur.lstm %}
+{% set headline12 = v2.has_12 and v2.e2.v2_12ur.pa.gates.T2_lag_cycles.pass %}
+{% if headline12 %}
+![v2 twin on the step change T2, twelve training values](results/figures/fig10_v2_t2_12.png)
+
+*Headline (v2): the reduced velocity steps from {{ s.e2.T2.ur0 | f(2) }} into the lock-in band. Truth (synthetic: a CFD run no model saw), the open-loop phase-amplitude ROM that keeps the initial Ur, and the phase-amplitude twin (twelve training values) with 90 % bands. It re-converges to within 5 % of the new Ur in a median of {{ v2.e2.v2_12ur.pa.T2.summary.lag_median_cycles | f(1) }} cycles over 20 seeds. While the true response grows after the step, the twin's displacement stays small: the periodic model has no growing state, so the twin switches to the new limit cycle only when its Ur estimate moves.*
+
+{% endif %}
 | id | criterion (E1: v1 POD-LSTM, v2 phase-amplitude) | target | v1 | v2, 8 values | {% if v2.has_12 %}v2, 12 values |{% endif %}
 
 |---|---|---|---|---|{% if v2.has_12 %}---|{% endif %}
@@ -42,17 +49,27 @@ Data against method (interpolation ROM error after five cycles; twin metrics on 
 {% endfor %}
 
 {% endif %}
-Still failing, plainly:
+What the ablation shows: the method changes are what make the twin follow a step (with the eight v1 training values the phase-amplitude twin re-converges in {{ p8.T2.summary.lag_reconverged_frac | pct(0) }} of the seeds, the POD-LSTM twin with the same filter in {{ l8.T2.summary.lag_reconverged_frac | pct(0) }}); the extra data bring the lag under the target{% if v2.has_12 %} ({{ v2.e2.v2_12ur.pa.T2.summary.lag_median_cycles | f(1) }} cycles){% endif %} and lower the ROM field errors, most for the POD-LSTM.{% if v2.has_12 %} With twelve values the POD-LSTM has the lower field error at unseen Ur ({{ v2.e1.v2_12ur.interp.pod_lstm.field_err["5"] | pct(0) }} against {{ v2.e1.v2_12ur.interp.phase_amp.field_err["5"] | pct(0) }}), the phase-amplitude ROM the lower amplitude and frequency errors ({{ v2.e1.v2_12ur.interp.phase_amp.amp_err | pct }} and {{ v2.e1.v2_12ur.interp.phase_amp.freq_err | pct(2) }} against {{ v2.e1.v2_12ur.interp.pod_lstm.amp_err | pct }} and {{ v2.e1.v2_12ur.interp.pod_lstm.freq_err | pct(2) }}), and only the phase-amplitude twin tracks the step.{% endif %}
 
-- The field error at unseen Ur ({{ e18.interp.phase_amp.field_err["5"] | pct(0) }} after five cycles) is far above 10 %, and the frequency error ({{ e18.interp.phase_amp.freq_err | pct(2) }}) just misses 2 %. The ROM is weakest at the edges of the lock-in band, where the response beats and the amplitude changes steeply (figure 8).
-- The T1 ratio fails for the phase-amplitude twin ({{ p8.T1.summary.ratio_median | f(2) }}): its open-loop model is already good at the constant Ur of T1 ({{ p8.T1.summary.field_err_open | pct(0) }} error), and the twin, which starts without knowing the state or Ur, does not beat it ({{ p8.T1.summary.field_err_enkf_median | pct(0) }}).
-- The T2 lag ({{ p8.T2.summary.lag_median_cycles | f(1) }} cycles) misses the target. The gate counts the time after which the estimate stays within 5 % of the new Ur to the end of the run; in the seed of figure 9 the estimate reaches the new value within a few cycles, but its fluctuations leave the 5 % band again for a long time.
-- Coverage of y on T1 is now too wide ({{ p8.T1.coverage.y | pct(1) }}): the observation error adds the training residual of the periodic fit to the sensor noise, and at the constant Ur of T1, where the periodic model fits well, that makes the intervals too wide.
-- Below lock-in Ur is not identifiable: the cylinder barely moves and the readings look alike from Ur = 3 to 10 (figure 9, before the step).
+{% set fin = v2.e2.v2_12ur.pa if v2.has_12 else p8 %}{% set fe1 = v2.e1.v2_12ur if v2.has_12 else e18 %}
+{% if v2.tight is defined %}
+**Post hoc: fluid-structure coupling.** One run at the E0 lock-in case with three outer PIMPLE correctors (the body and mesh moved in each) gives A/D = {{ v2.tight.A_tight | f(3) }}, against {{ v2.tight.A_loose | f(3) }} with the loose coupling at the same time step ({{ v2.tight.change_loose_to_tight | pct(1) }} higher) and {{ v2.tight.A_loose_half | f(3) }} with the loose coupling at half the step. Extrapolating the two loose runs linearly to a zero time step gives {{ v2.tight.A_loose_dt0 | f(3) }}, within {{ v2.tight.dt0_vs_tight | pct(1) }} of the tightly coupled value. The time-step sensitivity of the amplitude in E0 is therefore the first-order error of the loose coupling, and the lock-in amplitudes of this campaign are too high, by about {{ v2.tight.change_loose_to_tight | pct(0) }} at this Ur. The campaign was not rerun.
+
+{% endif %}
+Still failing, plainly{% if v2.has_12 %} (final configuration: phase-amplitude, twelve training values){% endif %}:
+
+- The field error at unseen Ur ({{ fe1.interp.phase_amp.field_err["5"] | pct(0) }} after five cycles, median of four cases) is far above 10 %. It is dominated by the two cases at the edges of the lock-in band ({% for c in v2.e1_cases[("v2_12ur" if v2.has_12 else "v2_8ur")] %}Ur = {{ c.ur }}: {{ c.field_err_5.phase_amp | pct(0) }}{% if not loop.last %}; {% endif %}{% endfor %}), where the response beats and the amplitude changes steeply (figure 8).
+- The T1 ratio fails ({{ fin.T1.summary.ratio_median | f(2) }}): at the constant Ur of T1 the open-loop phase-amplitude model is already good ({{ fin.T1.summary.field_err_open | pct(0) }} error), and the twin, which starts without knowing the state or Ur, does not beat it ({{ fin.T1.summary.field_err_enkf_median | pct(0) }}).
+- Coverage of y is too wide on T1 ({{ fin.T1.coverage.y | pct(1) }}: the observation error adds the training residual of the periodic fit to the sensor noise, and at T1 the fit is good) and too narrow after the change on T2 and T3 ({{ fin.T2.coverage.y | pct(0) }}, {{ fin.T3.coverage.y | pct(0) }}).
+- The slow ramp of T3 is not tracked (mean Ur error {{ fin.T3.summary.ur_track_err_median | pct(0) }}), although the field error after the spin-up ({{ fin.T3.field_err_twin | pct(0) }}) is well below the open-loop error ({{ fin.T3.field_err_open | pct(0) }}).
+- Below lock-in Ur is not identifiable: the cylinder barely moves and the readings look alike from Ur = 3 to 10 (figures 9 and 10, before the step).
+{% if v2.has_12 %}
+- With the eight v1 training values the T2 lag ({{ p8.T2.summary.lag_median_cycles | f(1) }} cycles) and the frequency error ({{ e18.interp.phase_amp.freq_err | pct(2) }}) also fail.
+{% endif %}
 
 ![v2 twin on the step change T2](results/figures/fig9_v2_t2.png)
 
-*v2 phase-amplitude twin on T2. The headline figure below is kept from v1, because v2 does not meet the re-convergence gate.*
+*v2 phase-amplitude twin on T2 with the eight v1 training values.{% if not headline12 %} The headline figure below is kept from v1, because v2 does not meet the re-convergence gate.{% endif %}*
 
 ![v2 ROM](results/figures/fig8_v2_rom.png)
 
@@ -63,21 +80,15 @@ Still failing, plainly:
 
 Deep-learning reduced-order models (DL-ROMs) predict unsteady flow and fluid-structure interaction orders of magnitude faster than CFD. Run on their own predictions, they drift: phase and amplitude errors grow over long rollouts. They also cannot see a change in the real system, such as a new flow speed. A digital twin needs a model that is corrected by measurements, estimates the operating condition and reports how uncertain it is. This repository tests that idea on a small, fully controlled problem: vortex-induced vibration (VIV) of a cylinder at a Reynolds number of 100.
 
-## Headline result
+## v1 headline result (kept)
 
 ![Twin on the step change T2](results/figures/fig5_e2_t2.png)
 
 *T2: the reduced velocity steps from {{ s.e2.T2.ur0 | f(2) }} into the lock-in band. Truth (synthetic: a CFD run no model saw), the open-loop ROM that keeps the initial Ur, and the EnKF twin with 90 % bands.*
 
-### Gates (targets frozen before training)
+The v1 gate values are in the v1 to v2 table above.
 
-| id | criterion | target | value | status |
-|---|---|---|---|---|
-{% for g in s.gates %}
-| {{ g.id }} | {{ g.name }} | {{ g.target }} | {{ g.value }} | {{ g.status }} |
-{% endfor %}
-
-## Findings
+## v1 findings (unchanged)
 
 {% set b = s.e0.benchmark %}{% set ch = s.e0.checks %}{% set r = s.response %}
 {% set e1 = s.e1 %}{% set bi = e1.summary.interp[e1.best_dl] %}{% set be = e1.summary.extrap[e1.best_dl] %}
@@ -105,7 +116,8 @@ Deep-learning reduced-order models (DL-ROMs) predict unsteady flow and fluid-str
 1. **CFD (E0).** OpenFOAM 12, laminar, Re = U D / nu = {{ s.config.Re | f(0) }}. The cylinder moves only across the stream on a linear spring: mass ratio m* = m / (rho pi D^2 / 4) = {{ s.config.m_star | f(0) }}, damping ratio zeta = {{ s.config.zeta | f(0) }}. The reduced velocity Ur = U / (f_n D), with f_n the natural frequency in vacuum, is varied by the spring stiffness. Verified against fixed-cylinder benchmarks, with mesh and time-step checks on a fixed and a freely vibrating cylinder.
 2. **Data.** Training runs at {{ s.config.train_ur | length }} values of Ur, {{ s.config.interp_ur | length }} interpolation and {{ s.config.extrap_ur | length }} extrapolation test runs, and three twin truth runs (constant Ur, a step and a ramp). Vorticity, u and v are sampled every {{ s.config.sample_interval }} D/U on a grid that moves with the cylinder.
 3. **ROMs (E1).** DMD, POD-LSTM and CAE-LSTM, trained with teacher forcing and then rollout training, judged on closed-loop rollouts from a common warm-up.
-4. **Twin (E2).** A stochastic EnKF written in NumPy. Each member carries its own ROM state including the LSTM memory; Ur is part of the estimated state. Spread is kept by relaxation to prior spread, tuned on a training run only.
+4. **v2.** A phase-amplitude ROM (Fourier series in a phase, interpolated across Ur with Gaussian processes in a frequency-scaled coordinate), a random walk on Ur, RTPS, N = 100 and angle-aware phase updates in the filter, and four extra training runs for a data ablation.
+5. **Twin (E2).** A stochastic EnKF written in NumPy. Each member carries its own ROM state including the LSTM memory; Ur is part of the estimated state. Spread is kept by relaxation to prior spread, tuned on a training run only.
 
 Details: [docs/METHODS.md](docs/METHODS.md). Every choice and deviation: [docs/DECISIONS.md](docs/DECISIONS.md). Code tour: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md). All numbers: [docs/RESULTS_SUMMARY.md](docs/RESULTS_SUMMARY.md).
 
@@ -118,6 +130,7 @@ make data      # download the sampled CFD arrays (needed for make all)
 make all       # E0, campaign (cached), E1, E2, report
 make report    # figures, results/summary.json, README and RESULTS_SUMMARY
 make test      # unit and integration tests (no OpenFOAM)
+make v2        # v2: E1 and E2 with the eight and the twelve training values
 ```
 
 Measured run times on one laptop CPU (Intel i7-6820HQ, 2 cores, 3 concurrent runs):
@@ -135,11 +148,17 @@ Measured run times on one laptop CPU (Intel i7-6820HQ, 2 cores, 3 concurrent run
 {% if rt.twin_wall_per_step is defined %}
 | one twin step (N = 50) | {{ (rt.twin_wall_per_step * 1000) | f(1) }} ms |
 {% endif %}
+{% if s.v2.has_12 %}
+| one v2 twin step, phase-amplitude (N = 100) | {{ (s.v2.e2.v2_12ur.pa.speed.twin_wall_per_step * 1000) | f(1) }} ms |
+| one v2 twin step, POD-LSTM (N = 100) | {{ (s.v2.e2.v2_12ur.lstm.speed.twin_wall_per_step * 1000) | f(1) }} ms |
+{% endif %}
 
 ## Limitations
 
-- The ROMs were trained on {{ s.config.train_ur | length }} values of Ur (downscaled from the planned twelve for the compute budget) and do not interpolate between them; this limits every twin result.
-- The fluid-structure coupling is loose (one motion update per time step); the lock-in amplitude changes by a few per cent with the time step and the mesh (E0).
+- v1 trained on {{ s.config.train_ur | length }} values of Ur (downscaled for the compute budget) and its models did not interpolate between them. v2 adds four values; the field error at unseen Ur remains far above the gate, mostly at the edges of the lock-in band, where the response beats and the amplitude changes steeply.
+- The phase-amplitude ROM is strictly periodic: it cannot represent beating below lock-in or the growth of the response after a step.
+- Ur is not identifiable outside lock-in, where the cylinder barely moves.
+- The fluid-structure coupling is loose (one motion update per time step); the lock-in amplitude changes by a few per cent with the time step and the mesh (E0), and a post hoc run with converged coupling at one Ur gives an amplitude {% if s.v2.tight is defined %}{{ s.v2.tight.change_loose_to_tight | pct(0) }}{% else %}several per cent{% endif %} lower than the campaign setting.
 
 - 2D laminar flow at Re = 100: no turbulence and no three-dimensional wake.
 - One degree of freedom (transverse motion only).
@@ -152,7 +171,7 @@ Measured run times on one laptop CPU (Intel i7-6820HQ, 2 cores, 3 concurrent run
 
 ## Next steps
 
-- Denser sampling of Ur in the lock-in band, and ROMs whose dependence on Ur is regularised or physics-informed, so that they interpolate; then repeat the twin experiments.
+- Denser sampling of Ur at the edges of the lock-in band, and a ROM that represents beating and transients (a phase-amplitude model with slowly varying amplitude, or a neural ODE in the phase variables).
 - Strong (implicit) fluid-structure coupling to remove the time-step dependence of the amplitude.
 
 - Higher Reynolds numbers with turbulence models or LES.
