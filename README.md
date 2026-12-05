@@ -4,6 +4,61 @@ A 2D CFD model of an elastically mounted cylinder (OpenFOAM, two-way fluid-struc
 
 <!-- Generated from docs/templates/README.md.j2 by `make report`; edit the template, not this file. -->
 
+## v1 to v2
+
+v1 (tag `v1`) failed most gates because its models did not interpolate between the training values of Ur. v2 keeps every v1 gate unchanged and reuses every v1 CFD run. It adds a physics-structured ROM, fixes the filter and adds 4 training runs for a separate data ablation. All v2 settings were chosen on training runs only and frozen before the single evaluation on the test and truth runs (docs/DECISIONS.md).
+
+| id | criterion | target | v1 | v2, 8 values | 
+|---|---|---|---|---|
+| E0-St | fixed cylinder St vs reference 0.165 | within 3 % | 0.1681 (1.9 %) (pass) | 0.1681 (1.9 %) (pass) | 
+| E0-CD_mean | fixed cylinder mean CD vs reference 1.327 | within 5 % | 1.3863 (4.5 %) (pass) | 1.3863 (4.5 %) (pass) | 
+| E0-CL_rms | fixed cylinder RMS CL vs reference 0.2285 | within 5 % | 0.2439 (6.7 %) (FAIL) | 0.2439 (6.7 %) (FAIL) | 
+| E0-fixed_mesh-St | fixed, mesh: change in St | < 1 % | 0.48 % (pass) | 0.48 % (pass) | 
+| E0-fixed_mesh-CD_mean | fixed, mesh: change in CD_mean | < 2 % | 0.21 % (pass) | 0.21 % (pass) | 
+| E0-fixed_time-St | fixed, time step: change in St | < 1 % | 0.15 % (pass) | 0.15 % (pass) | 
+| E0-fixed_time-CD_mean | fixed, time step: change in CD_mean | < 2 % | 0.26 % (pass) | 0.26 % (pass) | 
+| E0-free_mesh-f | free, mesh: change in f | < 1 % | 0.00 % (pass) | 0.00 % (pass) | 
+| E0-free_mesh-CD_mean | free, mesh: change in CD_mean | < 2 % | 2.59 % (FAIL) | 2.59 % (FAIL) | 
+| E0-free_mesh-A_mean | free, mesh: change in A_mean | < 3 % | 3.83 % (FAIL) | 3.83 % (FAIL) | 
+| E0-free_time-f | free, time step: change in f | < 1 % | 0.10 % (pass) | 0.10 % (pass) | 
+| E0-free_time-CD_mean | free, time step: change in CD_mean | < 2 % | 1.92 % (pass) | 1.92 % (pass) | 
+| E0-free_time-A_mean | free, time step: change in A_mean | < 3 % | 4.97 % (FAIL) | 4.97 % (FAIL) | 
+| E0-mesh-quality | moving mesh at peak displacement | non-orth <= 70, skewness <= 4 | 48.4, 0.53 (pass) | 48.4, 0.53 (pass) | 
+| E0-lockin | lock-in band exists (f/f_n near 1) | |f/f_n - 1| <= 0.1 on >= 2 Ur | [4.4, 7.3] (pass) | [4.4, 7.3] (pass) | 
+| E0-peak | peak A/D vs literature | 0.44 to 0.66 | 0.627 at Ur = 4.8 (pass) | 0.627 at Ur = 4.8 (pass) | 
+| E1-field5 | field error at 5 cycles (pod_lstm, interp, median) | <= 10 % | 100.1 % (FAIL) | 69.8 % (FAIL) | 
+| E1-amp | y amplitude error (first 10 cycles) | <= 5 % | 44.3 % (FAIL) | 3.8 % (pass) | 
+| E1-freq | y frequency error (first 10 cycles) | <= 2 % | 4.54 % (FAIL) | 2.19 % (FAIL) | 
+| E2-T1-ratio | T1: EnKF / open-loop field error, cycle 10 to 11 | <= 0.5 | 0.632 (FAIL) | 1.143 (FAIL) | 
+| E2-T1-ur | T1: Ur error, cycle 10 to 11 | <= 5 % | 4.23 % (pass) | 1.38 % (pass) | 
+| E2-T1-cover | T1: 90 % Ur interval contains truth at 10 cycles | >= 80 % of seeds | 45 % (FAIL) | 100 % (pass) | 
+| E2-T2-lag | T2: re-convergence to within 5 % of the new Ur | <= 10 cycles | not re-converged (median over seeds) (FAIL) | 26.6 cycles (FAIL) | 
+| E2-cover-y | coverage of y, 90 % nominal (T1, 20 seeds) | 75 % to 97 % | 67.2 % (FAIL) | 99.9 % (FAIL) | 
+
+E0 is the same CFD in both versions. The v2 columns for E1 and E2 are the phase-amplitude ROM and its twin.
+
+What changed and what it fixed:
+
+- **Phase-amplitude ROM.** Each POD coefficient, y and each probe is a Fourier series in a phase that advances at f(Ur); magnitudes, angles, means and f are interpolated across Ur with Gaussian processes, in a streamwise coordinate scaled by f. At unseen Ur (median of four cases) the amplitude error falls from 44.3 % (v1 POD-LSTM) to 3.8 % and the frequency error from 4.54 % to 2.19 %; the field error after five cycles falls from 100 % to 70 % (54 % phase-aligned), still far above the 10 % gate.
+- **Random walk on Ur, RTPS, N = 100, angle-aware phase updates.** Tuned on a stitched training step. With the POD-LSTM unchanged, this alone brings the Ur interval to contain the truth in 100 % of seeds (v1: 45 %) and the y coverage to 86 % (v1: 67 %), but not the step: the POD-LSTM twin still re-converges in only 5 % of the seeds.
+- **Both together (phase-amplitude twin).** After the step of T2 the twin re-converges in 100 % of the seeds (v1: 5 %), with a median lag of 26.6 cycles against the target of 10, and its field error after the spin-up is 30 % against 106 % for its open-loop model (v1 twin: 232 %). On T3 it is 44 % against 105 % (v1: 319 %). Ur on T1 is within 1.4 %.
+
+Still failing, plainly:
+
+- The field error at unseen Ur (70 % after five cycles) is far above 10 %, and the frequency error (2.19 %) just misses 2 %. The ROM is weakest at the edges of the lock-in band, where the response beats and the amplitude changes steeply (figure 8).
+- The T1 ratio fails for the phase-amplitude twin (1.14): its open-loop model is already good at the constant Ur of T1 (27 % error), and the twin, which starts without knowing the state or Ur, does not beat it (31 %).
+- The T2 lag (26.6 cycles) misses the target: the estimate reaches the new Ur within a few cycles but leaves the 5 % band again from time to time.
+- Coverage of y on T1 is now too wide (100 %; the observation error includes the training residual of the periodic fit, which is large compared with the fit error at T1).
+- Below lock-in Ur is not identifiable: the cylinder barely moves and the readings look alike from Ur = 3 to 10 (figure 9, before the step).
+
+![v2 twin on the step change T2](results/figures/fig9_v2_t2.png)
+
+*v2 phase-amplitude twin on T2. The headline figure below is kept from v1, because v2 does not meet the re-convergence gate.*
+
+![v2 ROM](results/figures/fig8_v2_rom.png)
+
+*Gaussian-process interpolation of the response across Ur with two standard deviations, and the closed-loop field error at unseen Ur (dashed: phase-aligned).*
+
 ## Motivation
 
 Deep-learning reduced-order models (DL-ROMs) predict unsteady flow and fluid-structure interaction orders of magnitude faster than CFD. Run on their own predictions, they drift: phase and amplitude errors grow over long rollouts. They also cannot see a change in the real system, such as a new flow speed. A digital twin needs a model that is corrected by measurements, estimates the operating condition and reports how uncertain it is. This repository tests that idea on a small, fully controlled problem: vortex-induced vibration (VIV) of a cylinder at a Reynolds number of 100.

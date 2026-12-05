@@ -4,6 +4,50 @@ A 2D CFD model of an elastically mounted cylinder (OpenFOAM, two-way fluid-struc
 
 <!-- Generated from docs/templates/README.md.j2 by `make report`; edit the template, not this file. -->
 
+{% set v2 = s.v2 %}
+{% if v2.available %}
+## v1 to v2
+
+v1 (tag `v1`) failed most gates because its models did not interpolate between the training values of Ur. v2 keeps every v1 gate unchanged and reuses every v1 CFD run. It adds a physics-structured ROM, fixes the filter and adds {{ v2.train_ur_extra | length }} training runs for a separate data ablation. All v2 settings were chosen on training runs only and frozen before the single evaluation on the test and truth runs (docs/DECISIONS.md).
+
+{% set e18 = v2.e1.v2_8ur %}{% set p8 = v2.e2.v2_8ur.pa %}{% set l8 = v2.e2.v2_8ur.lstm %}
+| id | criterion (E1: v1 POD-LSTM, v2 phase-amplitude) | target | v1 | v2, 8 values | {% if v2.has_12 %}v2, 12 values |{% endif %}
+
+|---|---|---|---|---|{% if v2.has_12 %}---|{% endif %}
+
+{% for r in v2.gate_table %}
+| {{ r.id }} | {{ r.name }} | {{ r.target }} | {{ r.v1_value }} ({{ r.v1_status }}) | {{ r.v2_value }} ({{ r.v2_status }}) | {% if v2.has_12 %}{{ r.v2_12_value }} ({{ r.v2_12_status }}) |{% endif %}
+
+{% endfor %}
+
+E0 is the same CFD in both versions. The v2 columns for E1 and E2 are the phase-amplitude ROM and its twin.
+
+What changed and what it fixed:
+
+- **Phase-amplitude ROM.** Each POD coefficient, y and each probe is a Fourier series in a phase that advances at f(Ur); magnitudes, angles, means and f are interpolated across Ur with Gaussian processes, in a streamwise coordinate scaled by f. At unseen Ur (median of four cases) the amplitude error falls from {{ s.e1.summary.interp.pod_lstm.amp_err | pct }} (v1 POD-LSTM) to {{ e18.interp.phase_amp.amp_err | pct }} and the frequency error from {{ s.e1.summary.interp.pod_lstm.freq_err | pct(2) }} to {{ e18.interp.phase_amp.freq_err | pct(2) }}; the field error after five cycles falls from {{ s.e1.summary.interp.pod_lstm.field_err["5"] | pct(0) }} to {{ e18.interp.phase_amp.field_err["5"] | pct(0) }} ({{ e18.interp.phase_amp.field_err_aligned["5"] | pct(0) }} phase-aligned), still far above the 10 % gate.
+- **Random walk on Ur, RTPS, N = 100, angle-aware phase updates.** Tuned on a stitched training step. With the POD-LSTM unchanged, this alone brings the Ur interval to contain the truth in {{ l8.T1.summary.ur_contains_frac | pct(0) }} of seeds (v1: {{ s.e2.T1.summary.ur_contains_frac | pct(0) }}) and the y coverage to {{ l8.T1.coverage.y | pct(0) }} (v1: {{ s.e2.T1.coverage.y | pct(0) }}), but not the step: the POD-LSTM twin still re-converges in only {{ l8.T2.summary.lag_reconverged_frac | pct(0) }} of the seeds.
+- **Both together (phase-amplitude twin).** After the step of T2 the twin re-converges in {{ p8.T2.summary.lag_reconverged_frac | pct(0) }} of the seeds (v1: {{ s.e2.T2.summary.lag_reconverged_frac | pct(0) }}), with a median lag of {{ p8.T2.summary.lag_median_cycles | f(1) }} cycles against the target of {{ s.e2.gates.T2_lag_cycles.target | f(0) }}, and its field error after the spin-up is {{ p8.T2.field_err_twin | pct(0) }} against {{ p8.T2.field_err_open | pct(0) }} for its open-loop model (v1 twin: {{ s.e2.T2.field_err_twin | pct(0) }}). On T3 it is {{ p8.T3.field_err_twin | pct(0) }} against {{ p8.T3.field_err_open | pct(0) }} (v1: {{ s.e2.T3.field_err_twin | pct(0) }}). Ur on T1 is within {{ p8.T1.summary.ur_err_median | pct }}.
+{% if v2.has_12 %}
+- **More data.** {% include "v2_data.j2" ignore missing %}
+{% endif %}
+
+Still failing, plainly:
+
+- The field error at unseen Ur ({{ e18.interp.phase_amp.field_err["5"] | pct(0) }} after five cycles) is far above 10 %, and the frequency error ({{ e18.interp.phase_amp.freq_err | pct(2) }}) just misses 2 %. The ROM is weakest at the edges of the lock-in band, where the response beats and the amplitude changes steeply (figure 8).
+- The T1 ratio fails for the phase-amplitude twin ({{ p8.T1.summary.ratio_median | f(2) }}): its open-loop model is already good at the constant Ur of T1 ({{ p8.T1.summary.field_err_open | pct(0) }} error), and the twin, which starts without knowing the state or Ur, does not beat it ({{ p8.T1.summary.field_err_enkf_median | pct(0) }}).
+- The T2 lag ({{ p8.T2.summary.lag_median_cycles | f(1) }} cycles) misses the target. The gate counts the time after which the estimate stays within 5 % of the new Ur to the end of the run; in the seed of figure 9 the estimate reaches the new value within a few cycles, but its fluctuations leave the 5 % band again for a long time.
+- Coverage of y on T1 is now too wide ({{ p8.T1.coverage.y | pct(1) }}): the observation error adds the training residual of the periodic fit to the sensor noise, and at the constant Ur of T1, where the periodic model fits well, that makes the intervals too wide.
+- Below lock-in Ur is not identifiable: the cylinder barely moves and the readings look alike from Ur = 3 to 10 (figure 9, before the step).
+
+![v2 twin on the step change T2](results/figures/fig9_v2_t2.png)
+
+*v2 phase-amplitude twin on T2. The headline figure below is kept from v1, because v2 does not meet the re-convergence gate.*
+
+![v2 ROM](results/figures/fig8_v2_rom.png)
+
+*Gaussian-process interpolation of the response across Ur with two standard deviations, and the closed-loop field error at unseen Ur (dashed: phase-aligned).*
+
+{% endif %}
 ## Motivation
 
 Deep-learning reduced-order models (DL-ROMs) predict unsteady flow and fluid-structure interaction orders of magnitude faster than CFD. Run on their own predictions, they drift: phase and amplitude errors grow over long rollouts. They also cannot see a change in the real system, such as a new flow speed. A digital twin needs a model that is corrected by measurements, estimates the operating condition and reports how uncertain it is. This repository tests that idea on a small, fully controlled problem: vortex-induced vibration (VIV) of a cylinder at a Reynolds number of 100.
