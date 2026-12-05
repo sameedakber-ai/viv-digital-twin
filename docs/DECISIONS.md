@@ -317,6 +317,21 @@ downscaling step, in the order they were made. Numbers live in
   logs (`scripts/refresh_wall_times.py`), not wall-clock times, which include
   the sleep periods.
 
+## Evaluation order
+
+- The final ROM weights were committed in `eda353f` before any test or truth run
+  was evaluated. While the last test runs were still computing, the evaluation
+  code was run once on the three finished interpolation runs (Ur = 4.6, 5.55,
+  6.25) to check it for bugs. It showed large rollout errors (for example
+  POD-LSTM at Ur = 5.55: 18 % at 1 cycle, 48 % at 5 cycles, amplitude error
+  40 %). A check on the validation split of the training runs (same Ur as in
+  training, held-out time) gave 5 to 9 % at 5 cycles with amplitude and
+  frequency errors below 1 % (except the beating run at Ur = 4.4), so the
+  evaluation is not at fault: the models do not interpolate between the eight
+  training values of Ur. The primary E1 and E2 results use these frozen
+  models unchanged. Anything tried afterwards to improve generalisation in Ur
+  is labelled post hoc.
+
 ## Process
 
 - Before the freeze the whole pipeline was built and debugged on the analytic
