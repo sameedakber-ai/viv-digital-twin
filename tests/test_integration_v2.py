@@ -12,8 +12,15 @@ def test_v2_end_to_end(cfg, tmp_path) -> None:
     cfg = r(
         cfg,
         rom_v2=r(cfg.rom_v2, harmonics=3, grid=[3.5, 7.5, 0.01]),
-        twin_v2=r(cfg.twin_v2, ensemble=12, ensemble_study=[8, 12], ur_noise_grid=[0.01],
-                  rtps_grid=[0.5], tuning_seeds=1, tuning_runs=[4.0, 5.5]),
+        twin_v2=r(
+            cfg.twin_v2,
+            ensemble=12,
+            ensemble_study=[8, 12],
+            ur_noise_grid=[0.01],
+            rtps_grid=[0.5],
+            tuning_seeds=1,
+            tuning_runs=[4.0, 5.5],
+        ),
     )
     (tmp_path / "cases").symlink_to(REPO / "cases")
     paths = Paths(tmp_path, "analytic")
