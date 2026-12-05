@@ -1,6 +1,6 @@
 # A digital twin of vortex-induced vibration
 
-A 2D CFD model of an elastically mounted cylinder (OpenFOAM, two-way fluid-structure coupling) generates training data for deep-learning reduced-order models (POD-LSTM, CAE-LSTM) and a linear DMD baseline. An ensemble Kalman filter wraps the better model into a digital twin that assimilates sparse noisy sensors, tracks an unknown and changing reduced velocity and reconstructs the wake, with checked uncertainty.
+A 2D CFD model of an elastically mounted cylinder (OpenFOAM, two-way fluid-structure coupling) generates training data for deep-learning reduced-order models (POD-LSTM, CAE-LSTM) and a linear DMD baseline, and an ensemble Kalman filter wraps the better model into a digital twin that assimilates sparse noisy sensors and estimates the reduced velocity. Most of the frozen targets are not met: the models do not interpolate between their training values of the reduced velocity, so the twin recovers a constant reduced velocity but does not track a changing one; every result and failure is reported below.
 
 <!-- Generated from docs/templates/README.md.j2 by `make report`; edit the template, not this file. -->
 
@@ -24,14 +24,33 @@ Deep-learning reduced-order models (DL-ROMs) predict unsteady flow and fluid-str
 
 ## Findings
 
-{% include_findings %}
+{% set b = s.e0.benchmark %}{% set ch = s.e0.checks %}{% set r = s.response %}
+{% set e1 = s.e1 %}{% set bi = e1.summary.interp[e1.best_dl] %}{% set be = e1.summary.extrap[e1.best_dl] %}
+{% set t1 = s.e2.T1.summary %}{% set rt = s.runtimes %}
+**Verification (partly failed).** On the fixed cylinder the production setting (medium mesh, dt = {{ s.config.dt }} D/U) gives St = {{ b.St.value | f(4) }} and mean CD = {{ b.CD_mean.value | f(3) }}, within {{ b.St.rel_err | pct }} and {{ b.CD_mean.rel_err | pct }} of the unconfined benchmark midpoints, and RMS CL = {{ b.CL_rms.value | f(3) }}, {{ b.CL_rms.rel_err | pct }} above its reference (limit {{ b.CL_rms.tol | pct(0) }}: failed; the 5 % blockage raises both force coefficients). The fixed-cylinder mesh and time-step checks pass (St changes by {{ ch.fixed_mesh.St.rel_change | pct(2) }} and {{ ch.fixed_time.St.rel_change | pct(2) }}). On the freely vibrating cylinder inside lock-in the response frequency is converged ({{ ch.free_mesh.f.rel_change | pct(2) }}, {{ ch.free_time.f.rel_change | pct(2) }}), but the amplitude is not: A/D changes by {{ ch.free_mesh.A_mean.rel_change | pct }} on the finer mesh and by {{ ch.free_time.A_mean.rel_change | pct }} with half the time step, above the {{ ch.free_time.A_mean.tol | pct(0) }} limit. The loosely coupled scheme makes the energy transfer depend on the time step; absolute amplitudes carry an uncertainty of about that size. Across Ur the response shows a lock-in band (f/f_n near one for Ur from {{ r.lockin_band[0] }} to {{ r.lockin_band[1] }} among the training runs) with a peak A/D of {{ r.A_peak | f(3) }} at Ur = {{ r.ur_peak }}, {{ 'inside' if r.A_peak_pass else 'outside' }} the literature range widened by the stated tolerance ({{ r.A_peak_range[0] }} to {{ r.A_peak_range[1] }}).
+
+**ROMs: accurate where Ur was seen, not between.** On held-out time of the training runs (post hoc), the {{ e1.best_dl }} field error after {{ s.e1.post_hoc_validation.horizons[-1] }} cycles is {{ s.e1.post_hoc_validation[e1.best_dl].field_err[s.e1.post_hoc_validation.horizons[-1] | string] | pct }} with an amplitude error of {{ s.e1.post_hoc_validation[e1.best_dl].amp_err | pct }}. At the interpolation values of Ur, which no model saw, every model fails the gates: the better DL-ROM ({{ e1.best_dl }}) has a median field error of {{ bi.field_err["1"] | pct }} after one cycle and {{ bi.field_err["5"] | pct }} after five, an amplitude error of {{ bi.amp_err | pct }} and a frequency error of {{ bi.freq_err | pct(2) }}. With {{ s.config.train_ur | length }} training values the LSTMs learn each training trajectory but do not interpolate the sharp dependence of amplitude and frequency on Ur inside lock-in. DMD, one operator per training run used at the nearest Ur, is the most accurate model at a training Ur ({{ s.e1.post_hoc_validation.dmd.field_err[s.e1.post_hoc_validation.horizons[-1] | string] | pct }}, post hoc) and the least accurate between them ({{ e1.summary.interp.dmd.field_err["5"] | pct }} after five cycles). The extrapolation cases lie far outside lock-in, where the cylinder barely moves and the wake changes little with Ur, so their errors are lower ({{ be.field_err["5"] | pct }} after five cycles) but their amplitude errors are large ({{ be.amp_err | pct }}). Errors of a few tens of per cent after one cycle mean that long-horizon drift is not the main problem here; the conditioning on Ur is.
+
+**Twin accuracy on a constant Ur (T1).** Starting with no knowledge of the state or of Ur, the twin's field error over cycle 10 to 11 is {{ t1.field_err_enkf_median | pct }} against {{ t1.field_err_open | pct }} for the open-loop model, which starts from the true state and knows Ur: a ratio of {{ t1.ratio_median | f(2) }} (target {{ s.e2.gates.T1_ratio_10.target }}, failed). It estimates Ur to within {{ t1.ur_err_median | pct }} (passed).
+
+**Through a change (T2, T3): observed signals yes, field no.** The open-loop model keeps the initial Ur and stays in the low-amplitude state. The twin follows the growth of the displacement and the probe signal after the step (headline figure), but the wake field it infers is worse than the open-loop field: averaged after the spin-up, the field error is {{ s.e2.T2.field_err_twin | pct(0) }} against {{ s.e2.T2.field_err_open | pct(0) }} open loop on T2, and {{ s.e2.T3.field_err_twin | pct(0) }} against {{ s.e2.T3.field_err_open | pct(0) }} on T3. With a wrong Ur, the analysis fits the observed signals with a latent state that the ROM decodes to a wake of the wrong amplitude and shape (errors above one mean more than a phase error). On T1 the twin's field error after the spin-up is {{ s.e2.T1.field_err_twin | pct(0) }} against {{ s.e2.T1.field_err_open | pct(0) }} open loop.
+
+**Parameter tracking (T2, T3).** The twin does not track the step or the ramp in Ur: after the step the ensemble-mean Ur stays within the tolerance to the end of the run in only {{ s.e2.T2.summary.lag_reconverged_frac | pct(0) }} of the seeds, and the mean tracking error is {{ s.e2.T2.summary.ur_track_err_median | pct(0) }} for T2 and {{ s.e2.T3.summary.ur_track_err_median | pct(0) }} for T3. Below lock-in (the first part of both runs) the estimate settles near the lowest training value instead of the true Ur, where the ROM's dynamics are least distinct.
+
+**Virtual sensing.** With wake pressure probes only (no displacement), the field error after ten cycles falls from {{ s.e2.virtual_sensing[1].field_err_median | pct(0) }} with {{ s.e2.virtual_sensing[1].k }} probes to {{ s.e2.virtual_sensing[-1].field_err_median | pct(0) }} with {{ s.e2.virtual_sensing[-1].k }}; a single probe is not enough and the filter diverges ({{ s.e2.virtual_sensing[0].field_err_median | pct(0) }}).
+
+**Calibration.** At 90 % nominal, the predictive intervals cover {{ s.e2.T1.coverage.y | pct(0) }} of the y readings and {{ s.e2.T1.coverage.probes | pct(0) }} of the probe readings on T1, and the Ur interval contains the truth at cycle ten in {{ t1.ur_contains_frac | pct(0) }} of the seeds: the ensemble is overconfident. On T2 and T3 coverage collapses (y: {{ s.e2.T2.coverage.y | pct(0) }}, {{ s.e2.T3.coverage.y | pct(0) }}). A larger ensemble helps: with N = {{ s.e2.ensemble_size[-1].N }} the y coverage is {{ s.e2.ensemble_size[-1].cov_y_mean | pct(0) }} and the Ur error {{ s.e2.ensemble_size[-1].ur_err_median | pct }}.
+
+**Speed.** One twin step (forecast of {{ s.e2.ensemble_size[1].N }} members and the analysis) takes {{ (rt.twin_wall_per_step * 1000) | f(0) }} ms on one CPU core, against {{ rt.cfd_wall_per_snapshot | f(1) }} s for the CFD to advance the same {{ s.config.sample_interval }} D/U: a real-time factor of {{ rt.twin_rtf | f(1) }} for the twin and {{ rt.cfd_rtf | f(3) }} for the CFD (with D/U = 1 s).
+
+**What this shows.** On a constant Ur the twin does what a twin should, within its model's limits: it keeps the observed quantities on track, holds the field error below the open-loop error and recovers Ur to a few per cent. Through a change in Ur it still follows the measured signals, but neither the field nor Ur. Data assimilation cannot make up for a reduced-order model that does not represent the dependence on the parameter it is asked to estimate. With the downscaled training set ({{ s.config.train_ur | length }} values of Ur), that is the binding limitation of this proof of concept.
 
 ## What was done
 
 1. **CFD (E0).** OpenFOAM 12, laminar, Re = U D / nu = {{ s.config.Re | f(0) }}. The cylinder moves only across the stream on a linear spring: mass ratio m* = m / (rho pi D^2 / 4) = {{ s.config.m_star | f(0) }}, damping ratio zeta = {{ s.config.zeta | f(0) }}. The reduced velocity Ur = U / (f_n D), with f_n the natural frequency in vacuum, is varied by the spring stiffness. Verified against fixed-cylinder benchmarks, with mesh and time-step checks on a fixed and a freely vibrating cylinder.
 2. **Data.** Training runs at {{ s.config.train_ur | length }} values of Ur, {{ s.config.interp_ur | length }} interpolation and {{ s.config.extrap_ur | length }} extrapolation test runs, and three twin truth runs (constant Ur, a step and a ramp). Vorticity, u and v are sampled every {{ s.config.sample_interval }} D/U on a grid that moves with the cylinder.
 3. **ROMs (E1).** DMD, POD-LSTM and CAE-LSTM, trained with teacher forcing and then rollout training, judged on closed-loop rollouts from a common warm-up.
-4. **Twin (E2).** A stochastic EnKF written in NumPy. Each member carries its own ROM state including the LSTM memory; Ur is part of the estimated state. Inflation is tuned on a training run only.
+4. **Twin (E2).** A stochastic EnKF written in NumPy. Each member carries its own ROM state including the LSTM memory; Ur is part of the estimated state. Spread is kept by relaxation to prior spread, tuned on a training run only.
 
 Details: [docs/METHODS.md](docs/METHODS.md). Every choice and deviation: [docs/DECISIONS.md](docs/DECISIONS.md). Code tour: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md). All numbers: [docs/RESULTS_SUMMARY.md](docs/RESULTS_SUMMARY.md).
 
@@ -51,7 +70,7 @@ Measured run times on one laptop CPU (Intel i7-6820HQ, 2 cores, 3 concurrent run
 {% set rt = s.runtimes %}
 | stage | time |
 |---|---|
-| one CFD run (mean of recorded runs, solver time) | {{ rt.cfd_wall_mean_min | f(0) }} min |
+| one CFD run (mean of recorded runs, solver CPU time, three runs sharing two cores) | {{ rt.cfd_wall_mean_min | f(0) }} min |
 | all recorded CFD runs (solver time) | {{ rt.cfd_wall_total_h | f(1) }} h |
 {% if rt.train_pod_lstm_min is defined %}
 | POD-LSTM training | {{ rt.train_pod_lstm_min | f(1) }} min |
@@ -64,6 +83,9 @@ Measured run times on one laptop CPU (Intel i7-6820HQ, 2 cores, 3 concurrent run
 
 ## Limitations
 
+- The ROMs were trained on {{ s.config.train_ur | length }} values of Ur (downscaled from the planned twelve for the compute budget) and do not interpolate between them; this limits every twin result.
+- The fluid-structure coupling is loose (one motion update per time step); the lock-in amplitude changes by a few per cent with the time step and the mesh (E0).
+
 - 2D laminar flow at Re = 100: no turbulence and no three-dimensional wake.
 - One degree of freedom (transverse motion only).
 - Synthetic sensors with white Gaussian noise; the twin's truth is a CFD run with the same mesh, solver and sampling as the training data, so there is no model-form error between twin and truth apart from the ROM's own.
@@ -74,6 +96,9 @@ Measured run times on one laptop CPU (Intel i7-6820HQ, 2 cores, 3 concurrent run
 - 5 % blockage, as specified; it raises the force coefficients above unconfined benchmark values.
 
 ## Next steps
+
+- Denser sampling of Ur in the lock-in band, and ROMs whose dependence on Ur is regularised or physics-informed, so that they interpolate; then repeat the twin experiments.
+- Strong (implicit) fluid-structure coupling to remove the time-step dependence of the amplitude.
 
 - Higher Reynolds numbers with turbulence models or LES.
 - Two degrees of freedom and 3D flow.
@@ -88,6 +113,7 @@ Measured run times on one laptop CPU (Intel i7-6820HQ, 2 cores, 3 concurrent run
 - Bengio, S., Vinyals, O., Jaitly, N. and Shazeer, N. (2015). Scheduled sampling for sequence prediction with recurrent neural networks. Advances in Neural Information Processing Systems 28.
 - Bukka, S.R., Gupta, R., Magee, A.R. and Jaiman, R.K. (2021). Assessment of unsteady flow predictions using hybrid deep learning based reduced-order models. Physics of Fluids 33, 013601. https://doi.org/10.1063/5.0030137
 - Evensen, G. (2009). Data Assimilation: The Ensemble Kalman Filter, 2nd ed. Springer. https://doi.org/10.1007/978-3-642-03711-5
+- Burgers, G., van Leeuwen, P.J. and Evensen, G. (1998). Analysis scheme in the ensemble Kalman filter. Monthly Weather Review 126, 1719-1724. https://doi.org/10.1175/1520-0493(1998)126<1719:ASITEK>2.0.CO;2
 - Facchinetti, M.L., de Langre, E. and Biolley, F. (2004). Coupling of structure and wake oscillators in vortex-induced vibrations. Journal of Fluids and Structures 19, 123-140. https://doi.org/10.1016/j.jfluidstructs.2003.12.004
 - Gupta, R. and Jaiman, R.K. (2022). A hybrid partitioned deep learning methodology for moving interface and fluid-structure interaction. Computers and Fluids 233, 105239. https://doi.org/10.1016/j.compfluid.2021.105239
 - Hochreiter, S. and Schmidhuber, J. (1997). Long short-term memory. Neural Computation 9, 1735-1780. https://doi.org/10.1162/neco.1997.9.8.1735
@@ -99,6 +125,7 @@ Measured run times on one laptop CPU (Intel i7-6820HQ, 2 cores, 3 concurrent run
 - Schmid, P.J. (2010). Dynamic mode decomposition of numerical and experimental data. Journal of Fluid Mechanics 656, 5-28. https://doi.org/10.1017/S0022112010001217
 - Singh, S.P. and Mittal, S. (2005). Vortex-induced oscillations at low Reynolds numbers: hysteresis and vortex-shedding modes. Journal of Fluids and Structures 20, 1085-1104. https://doi.org/10.1016/j.jfluidstructs.2005.05.011
 - Tu, J.H., Rowley, C.W., Luchtenburg, D.M., Brunton, S.L. and Kutz, J.N. (2014). On dynamic mode decomposition: theory and applications. Journal of Computational Dynamics 1, 391-421. https://doi.org/10.3934/jcd.2014.1.391
+- Whitaker, J.S. and Hamill, T.M. (2012). Evaluating methods to account for system errors in ensemble data assimilation. Monthly Weather Review 140, 3078-3089. https://doi.org/10.1175/MWR-D-11-00276.1
 - Williamson, C.H.K. (1988). Defining a universal and continuous Strouhal-Reynolds number relationship for the laminar vortex shedding of a circular cylinder. Physics of Fluids 31, 2742-2744. https://doi.org/10.1063/1.866978
 - Williamson, C.H.K. (1996). Vortex dynamics in the cylinder wake. Annual Review of Fluid Mechanics 28, 477-539. https://doi.org/10.1146/annurev.fl.28.010196.002401
 

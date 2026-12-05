@@ -209,7 +209,9 @@ def build_summary(cfg: Config, paths: Paths) -> dict[str, Any]:
                 g["freq_err_10"]["pass"],
             ),
         ]
-        s["e1"] = {k: e1[k] for k in ("summary", "gates", "best_dl", "pod")} | {"info": e1["info"]}
+        s["e1"] = {
+            k: e1[k] for k in ("summary", "gates", "best_dl", "pod", "post_hoc_validation")
+        } | {"info": e1["info"]}
     if e2:
         g = e2["gates"]
         gates += [
@@ -238,7 +240,11 @@ def build_summary(cfg: Config, paths: Paths) -> dict[str, Any]:
                 "E2-T2-lag",
                 "T2: re-convergence to within 5 % of the new Ur",
                 f"<= {t.twin_step_cycles:g} cycles",
-                f"{g['T2_lag_cycles']['value']:.1f} cycles",
+                (
+                    f"{g['T2_lag_cycles']['value']:.1f} cycles"
+                    if np.isfinite(g["T2_lag_cycles"]["value"])
+                    else "not re-converged (median over seeds)"
+                ),
                 g["T2_lag_cycles"]["pass"],
             ),
             gate(
@@ -265,6 +271,11 @@ def build_summary(cfg: Config, paths: Paths) -> dict[str, Any]:
             s["e2"][n] = {
                 k: e2[n][k] for k in ("summary", "coverage", "coverage_curve", "period", "ur0")
             }
+            # field error after the spin-up: twin (median over seeds) and open loop
+            s["e2"][n]["field_err_twin"] = float(
+                np.median([r["field_err_after_spinup"] for r in e2[n]["rows"]])
+            )
+            s["e2"][n]["field_err_open"] = e2[n]["open_loop_field_err_after_spinup"]
     s["gates"] = gates
     s["runtimes"] = runtime_table(cfg, paths, resp, camp, e1, e2)
     return s

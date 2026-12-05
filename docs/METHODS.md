@@ -23,7 +23,9 @@ per unit span; the Strouhal number is St = f D / U.
 
 OpenFOAM 12 (openfoam.org), `foamRun -solver incompressibleFluid`, laminar,
 PISO with two pressure correctors, second-order backward time stepping and a
-fixed time step (0.02 D/U in production), linearUpwind convection. The cylinder
+fixed time step (0.01 D/U in production), linearUpwind convection, on the
+medium mesh (23 632 cells; first cell 0.0075D at the wall, 160 cells around
+the cylinder). The cylinder
 moves with the `sixDoFRigidBodyMotion` motion solver, constrained to y
 translation and fixed orientation, with a `linearSpring` restraint; the mesh
 moves rigidly within 1D of the wall and is morphed out to 6D. Fluid forces and
@@ -40,20 +42,24 @@ the lateral boundaries, no slip (moving wall) on the cylinder. The mesh is a
 Each free-vibration run starts from the developed fixed-cylinder flow with the
 cylinder at rest at y = 0 and runs in chunks of 30 D/U until the per-cycle
 amplitude of y has settled (the last 11 cycle amplitudes vary by less than
-max(1 %, 0.002D)). It then records 43 cycles. Truth runs for the twin change
+max(1 %, 0.002D)) or 450 D/U have passed (flagged as not settled; this
+happens below lock-in, where the response beats). It then records 43 cycles. Truth runs for the twin change
 Ur during the recording by changing k at chunk boundaries.
 
 ## 3. Sampling in the cylinder-attached frame
 
-Snapshots are taken every 0.3 D/U (about 20 per shedding cycle). The solver
-samples p, U and vorticity on a lab-frame Cartesian grid that covers the
-body-frame window [-2D, 14D] x [-4D, 4D] with 1D margins above and below. Each
-snapshot is then shifted into the frame that translates with the cylinder:
+Snapshots are taken every 0.3 D/U (about 20 per shedding cycle). At each
+snapshot the solver writes U, p, vorticity and the cell centres, and the
+fields are interpolated (linearly, on the Delaunay triangulation of the cell
+centres) at the points of a 161 x 81 grid over [-2D, 14D] x [-4D, 4D] that
+moves with the cylinder:
 
-    q_body(x, y_b, t) = q_lab(x, y_b + y_c(t), t),
+    q_body(x, y_b, t) = q(x, y_b + y_c(t), t).
 
-by linear interpolation along each grid column (the lab and body grids share
-the 0.1D spacing). Body-frame points within 0.6D of the centre are masked.
+Body-frame points within 0.6D of the centre are masked. Wake probe pressures
+are read from the body-frame pressure field; surface pressures are those of
+the wall-adjacent cells at 0, 90, 180 and 270 degrees from the front
+stagnation point.
 
 Why this frame: in the lab frame the cylinder moves through the grid, so the
 field near the body changes discontinuously as grid points enter and leave the
@@ -63,7 +69,7 @@ its boundary layer stay at fixed grid points; the translation appears only as
 a smooth shift of the far field, and the wake is dominated by the shedding.
 This is a sampling simplification: the body frame is non-inertial, and the
 vorticity is that of the lab-frame velocity field, sampled at moving points.
-Interpolation error of the shift is second order in the grid spacing.
+Interpolation error is second order in the local cell size.
 
 ## 4. Reduced-order models
 
@@ -72,12 +78,14 @@ All models predict the masked vorticity field and y on the snapshot grid
 per component, where z is the latent vector.
 
 - **POD.** The mean of the training snapshots is subtracted and the leading r
-  modes that hold 99 % of the fluctuation energy are kept (thin SVD through
-  the snapshot Gram matrix).
+  modes that hold 99.9 % of the fluctuation energy are kept (thin SVD through
+  the snapshot Gram matrix; r = 130). All POD coefficients share one scale in
+  the standardised state, so a squared error in scaled units is proportional
+  to the field L2 error.
 - **CAE.** Four stride-2 3 x 3 convolutions (GELU) and a linear layer map the
   normalised field to z; the decoder mirrors them. Masked points are zero and
   excluded from the loss. The latent dimension d is chosen on the validation
-  split.
+  split from {8, 16, 32, 64} (d = 64).
 - **DMD.** For each training Ur, an exact-DMD operator A with
   x_{k+1} = A x_k is fitted on the POD state; at test time the operator of the
   nearest training Ur is used.
@@ -114,16 +122,20 @@ random walk with a 1 % relative step per snapshot.
 **Analysis.** The augmented state z = [x, Ur, h, c] is updated with the
 ensemble Kalman gain K = P_zy (P_yy + R)^{-1}, where P_zy and P_yy are sample
 covariances and R is the diagonal observation-noise covariance. Each member
-assimilates a perturbed copy of the readings. Multiplicative inflation scales
-the anomalies before the analysis.
+assimilates a perturbed copy of the readings (Burgers et al. 1998). Spread is
+kept by relaxation to prior spread (RTPS; Whitaker and Hamill 2012): after the
+analysis, each component's spread is moved a fraction alpha of the way back to
+its forecast spread. Multiplicative inflation of the forecast was tried first
+and made the unobserved POD modes grow without bound (see DECISIONS).
 
 **Hidden states.** The LSTM state (h, c) is the model's memory of the recent
 trajectory. If the analysis moved x but left (h, c) untouched, the next
 forecast would combine a corrected present with an uncorrected memory. Here
 (h, c) are part of the analysed state, so they move with x through their
 ensemble cross-covariance with the readings, exactly as unobserved parts of a
-physical state would. The alternative (leave h and c as forecast) is available
-as `hidden_update: frozen`.
+physical state would. The analysed h is clipped to [-1, 1], its range by
+construction (h = o tanh(c)). The alternative (leave h and c as forecast) is
+available as `hidden_update: frozen`.
 
 **Sensors and observation operator.** Synthetic readings of y (noise 0.01D)
 and of 1 to 4 wake pressure probes (noise 5 % of each probe's fluctuation RMS),
@@ -135,9 +147,10 @@ fitted on the training split, maps the state to the probe readings.
 range) and each member is warmed up on a random window of a random training
 run: the twin knows neither the truth state, its phase, nor Ur.
 
-**Inflation and calibration.** The inflation factor is tuned on one training
-run (Ur = 5.4), never on the truth runs, to bring the 90 % predictive interval
-of y to its nominal coverage. Coverage is measured on the truth runs over 20
+**Inflation and calibration.** The RTPS factor is tuned on one training run
+(Ur = 5.4), never on the truth runs: the value with the lowest field error
+among those whose 90 % predictive interval of y covers 75 to 97 % of the
+readings. Coverage is measured on the truth runs over 20
 noise seeds: for y and the probes as the fraction of noisy readings inside the
 one-step predictive interval, for Ur as the fraction of times the true Ur lies
 inside the analysis interval.
@@ -145,9 +158,9 @@ inside the analysis interval.
 ## 6. Verification (E0)
 
 - Fixed cylinder: St, mean CD and RMS CL compared with reference values.
-- Mesh check: the production (coarse) mesh against the next finer (medium) at
-  dt = 0.01 D/U; time-step check: dt = 0.02 against 0.01 D/U on the production
-  mesh. Both on the fixed cylinder and on the free cylinder at Ur = 5.4 (inside
+- Mesh check: the production (medium) mesh against the next finer (fine) at
+  dt = 0.01 D/U; time-step check: dt = 0.01 against 0.005 D/U on the
+  production mesh. Both on the fixed cylinder and on the free cylinder at Ur = 5.4 (inside
   lock-in). Limits: St (or response frequency) below 1 %, mean CD below 2 %,
   A/D below 3 %.
 - Free-vibration sanity across the training Ur: lock-in band with f/f_n near 1,

@@ -34,8 +34,16 @@ Free-vibration response (all recorded runs):
 {% if s.e1 is defined %}
 ## E1: reduced-order models
 
-POD modes for {{ s.e1.info.pod.r if s.e1.info.pod is defined else s.e1.pod.r }} of the training fluctuation energy target: r = {{ s.e1.pod.r }}.
-CAE latent dimension: {{ s.e1.info.cae.latent }}. Better DL-ROM: {{ s.e1.best_dl }}.
+POD modes kept: r = {{ s.e1.pod.r }}. CAE latent dimension: {{ s.e1.info.cae.latent }}. Better DL-ROM (lower median interpolation field error at 5 cycles): {{ s.e1.best_dl }}.
+
+Post hoc, rollouts on the held-out end of each training run (Ur seen in training), median over runs:
+
+| model | field error, {{ s.e1.post_hoc_validation.horizons | join(" and ") }} cycles | amplitude error | frequency error |
+|---|---|---|---|
+{% for m in ["dmd", "pod_lstm", "cae_lstm"] %}
+{% set v = s.e1.post_hoc_validation[m] %}
+| {{ m }} | {% for h in s.e1.post_hoc_validation.horizons %}{{ v.field_err[h | string] | pct }}{% if not loop.last %}, {% endif %}{% endfor %} | {{ v.amp_err | pct }} | {{ v.freq_err | pct(2) }} |
+{% endfor %}
 
 Median relative field error of closed-loop rollouts against horizon (cycles):
 
@@ -52,7 +60,15 @@ Median relative field error of closed-loop rollouts against horizon (cycles):
 {% if s.e2 is defined %}
 ## E2: digital twin
 
-ROM inside the twin: {{ s.e2.rom }}. Inflation chosen on the training run: {{ s.e2.tuning.chosen }}.
+ROM inside the twin: {{ s.e2.rom }}. RTPS factor chosen on the training run: {{ s.e2.tuning.chosen }}.
+
+| RTPS factor | y coverage (training run) | field error (training run) |
+|---|---|---|
+{% for r in s.e2.tuning.rows %}
+| {{ r.inflation }} | {{ r.cov_y | pct }} | {{ r.field_err | pct }} |
+{% endfor %}
+
+Field error after the spin-up (median over seeds), twin against open loop: T1 {{ s.e2.T1.field_err_twin | pct }} against {{ s.e2.T1.field_err_open | pct }}, T2 {{ s.e2.T2.field_err_twin | pct }} against {{ s.e2.T2.field_err_open | pct }}, T3 {{ s.e2.T3.field_err_twin | pct }} against {{ s.e2.T3.field_err_open | pct }}.
 Probe operator validation R2: {% for v in s.e2.probe_operator.val_r2 %}{{ v | f(3) }}{% if not loop.last %}, {% endif %}{% endfor %}.
 
 - T1: EnKF field error {{ s.e2.T1.summary.field_err_enkf_median | pct }} against open loop {{ s.e2.T1.summary.field_err_open | pct }} (cycle 10 to 11, ratio {{ s.e2.T1.summary.ratio_median | f(3) }}); Ur error {{ s.e2.T1.summary.ur_err_median | pct(2) }}; 90 % Ur interval contains the truth in {{ s.e2.T1.summary.ur_contains_frac | pct(0) }} of seeds.

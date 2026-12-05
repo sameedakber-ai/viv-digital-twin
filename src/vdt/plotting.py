@@ -51,10 +51,12 @@ def style() -> None:
     )
 
 
-def save(fig: plt.Figure, out: Path, name: str, dpi: int, note: str = NOTE) -> list[Path]:
+def save(
+    fig: plt.Figure, out: Path, name: str, dpi: int, note: str = NOTE, footer_y: float = -0.01
+) -> list[Path]:
     """Add the provenance footer and write ``name``.png and ``name``.pdf into ``out``."""
     if note:
-        fig.text(0.01, -0.01, note, fontsize=6.5, color=MUTED, ha="left", va="top")
+        fig.text(0.01, footer_y, note, fontsize=6.5, color=MUTED, ha="left", va="top")
     out.mkdir(parents=True, exist_ok=True)
     paths = [out / f"{name}.png", out / f"{name}.pdf"]
     fig.savefig(paths[0], dpi=dpi, bbox_inches="tight", metadata={"Software": None})
@@ -185,12 +187,13 @@ def fig_e0(
     )
     tb.auto_set_font_size(False)
     tb.set_fontsize(6.8)
+    tb.auto_set_column_width(list(range(7)))
     tb.scale(1.0, 1.15)
     for (r, _c), cell in tb.get_celld().items():
         cell.set_edgecolor(GRID)
         if r == 0:
             cell.set_text_props(weight="bold")
-    ax1.set_title("(b) chosen setting vs next finer (free: Ur = {:.2f})".format(e0["fsi_ur"]))
+    ax1.set_title(f"(b) chosen vs finer setting (free: Ur = {e0['fsi_ur']:g})")
     rws = resp["rows"]
     ur = np.array([r["ur"] for r in rws])
     A = np.array([r["A_mean"] for r in rws])
@@ -238,7 +241,7 @@ def fig_vorticity(
 ) -> list[Path]:
     """Body-frame vorticity snapshots across lock-in."""
     n = len(snaps)
-    fig, axs = plt.subplots(n, 1, figsize=(7.6, 1.75 * n), sharex=True)
+    fig, axs = plt.subplots(n, 1, figsize=(7.6, 3.0 * n), sharex=True, layout="constrained")
     axs = np.atleast_1d(axs)
     lev = np.linspace(-2.5, 2.5, 41)
     for ax, s in zip(axs, snaps, strict=True):
@@ -252,7 +255,7 @@ def fig_vorticity(
         ax.set_ylabel("y/D (body frame)")
         ax.set_title(s["title"], loc="left", fontsize=8.5)
     axs[-1].set_xlabel("x/D")
-    fig.colorbar(cs, ax=axs, shrink=0.8, label="vorticity w D/U")
+    fig.colorbar(cs, ax=axs, shrink=0.7, label="vorticity w D/U", ticks=[-2.5, -1.25, 0, 1.25, 2.5])
     return save(fig, out, "fig3_vorticity", dpi)
 
 
@@ -311,7 +314,7 @@ def fig_e1(
     ax.set_xlabel("cycles after warm-up")
     ax.set_ylabel("y/D")
     ax.set_title(f"(d) closed-loop rollout of y, {show['label']} (unseen Ur)")
-    ax.legend(ncol=4, loc="upper right")
+    ax.legend(ncol=4, loc="lower right", bbox_to_anchor=(1.0, 1.0), fontsize=7)
     lev = np.linspace(-2.5, 2.5, 41)
     panels = [("CFD", show["truth_fields"])] + [
         (MODEL_NAMES[n], show[f"{n}_fields"]) for n in MODEL_COLORS
@@ -501,5 +504,6 @@ def fig_speed(rows: list[dict[str, Any]], out: Path, dpi: int) -> list[Path]:
         out,
         "fig7_speed",
         dpi,
-        note="Single CPU process (Intel i7-6820HQ, WSL2). CFD: coarse mesh, dt = 0.02 D/U.",
+        note="One CPU process per run (Intel i7-6820HQ, WSL2). CFD: medium mesh, dt = 0.01 D/U.",
+        footer_y=-0.12,
     )

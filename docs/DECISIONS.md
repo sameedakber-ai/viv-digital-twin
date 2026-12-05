@@ -351,7 +351,20 @@ downscaling step, in the order they were made. Numbers live in
   toy backend. One check with a better-trained toy ROM (not part of the
   results) confirmed that the twin can estimate Ur on the toy: Ur 5.246 against
   5.25, y coverage 0.87 at 90 % nominal.
-- While the E0 medium-mesh runs were still going, idle cores started campaign
-  training runs on the production setting. They are used only because E0
-  passed on that setting (see E0 results); had the E0 mesh or time-step checks
-  failed, they would have been rerun.
+- Campaign runs started while E0 was still running. The first ones (coarse
+  mesh, then dt = 0.02 on the medium mesh) were discarded when E0 ruled those
+  settings out; every reported run uses the final production setting. E0 did
+  not pass in full (RMS CL and the free-vibration amplitude checks failed, see
+  the E0 sections above); the campaign was continued on the production setting
+  and the failures are reported.
+
+## Data and scope
+
+- Sampled CFD arrays (`data/cfd/*.npz`, one per run, 2.0 GB in total)
+  are too large for the repository and are published as assets of the GitHub
+  release `data-v1`; `make data` downloads them. The run summaries
+  (`data/cfd/*.json`), the trained weights (`data/models/`, 15 MB) and all
+  results are in the repository.
+- The stretch goals (neural ODE or Koopman latent model; two degrees of
+  freedom) were not attempted: the main gates did not pass, and the compute
+  budget was spent.
