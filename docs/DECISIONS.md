@@ -317,6 +317,19 @@ downscaling step, in the order they were made. Numbers live in
   logs (`scripts/refresh_wall_times.py`), not wall-clock times, which include
   the sleep periods.
 
+## Twin changes after the first E2 attempt
+
+- The first E2 run produced overflow during inflation tuning on the training
+  run. Diagnosis on the training run only (Ur = 5.4; no truth run used): with
+  the ensemble started from the true state, assimilation kept the field error
+  between 4 % and 25 % over the run, against 100 % for the same ensemble
+  without data, while large inflation could push the LSTM hidden state out of
+  its range and blow up the forecast. Changes: the analysed hidden state h is
+  clipped to [-1, 1], its range by construction (h = o tanh(c)); a diverged
+  tuning run counts as infinite error. Everything else in the twin is as
+  frozen. Tried and not adopted (no gain on the training run): leaving h and c
+  untouched by the analysis (`hidden_update: frozen`).
+
 ## Evaluation order
 
 - The final ROM weights were committed in `eda353f` before any test or truth run
