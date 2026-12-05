@@ -8,9 +8,9 @@ VDT    := $(UV) run --frozen vdt
 CONFIG ?= configs/default.yaml
 ARGS   := --config $(CONFIG)
 
-.PHONY: all sync data verify campaign rom twin report check-docs test lint format
+.PHONY: all sync data verify campaign rom twin v2 report check-docs test lint format
 
-all: verify campaign rom twin report
+all: verify campaign rom twin v2 report
 
 sync:
 	$(UV) sync --frozen
@@ -29,6 +29,12 @@ rom: sync           ## E1: DMD, POD-LSTM, CAE-LSTM, closed-loop rollouts
 
 twin: sync          ## E2: EnKF twin on the synthetic truth runs
 	$(VDT) twin $(ARGS)
+
+v2: sync            ## v2: phase-amplitude ROM and fixed filter, 8 and 12 training values
+	$(UV) run --frozen python scripts/run_v2.py e1
+	$(UV) run --frozen python scripts/run_v2.py e2
+	$(UV) run --frozen python scripts/run_v2.py e1 --extra
+	$(UV) run --frozen python scripts/run_v2.py e2 --extra
 
 report: sync        ## figures, results/summary.json, consistency check of the docs
 	$(VDT) report $(ARGS)
