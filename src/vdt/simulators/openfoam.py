@@ -402,6 +402,8 @@ class OpenFOAMSimulator:
             proc = subprocess.run(
                 args, cwd=case, env=self._foam_env(), stdout=fh, stderr=subprocess.STDOUT
             )
+        # flush written times to disk: after a hard stop the restart point must be complete
+        os.sync()
         if proc.returncode != 0:
             raise SimulationError(f"{args[0]} failed with code {proc.returncode}", logf)
         return logf.read_text() if not append else ""
