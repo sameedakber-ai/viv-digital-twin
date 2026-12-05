@@ -368,3 +368,6 @@ downscaling step, in the order they were made. Numbers live in
 - The stretch goals (neural ODE or Koopman latent model; two degrees of
   freedom) were not attempted: the main gates did not pass, and the compute
   budget was spent.
+- Fresh-clone check (temporary directory, no OpenFOAM run, no CFD arrays):
+  `make test` passed (45 tests, under two minutes) and `make report`
+  reproduced every figure and both generated documents byte for byte.
