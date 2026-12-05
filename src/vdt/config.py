@@ -141,6 +141,7 @@ class TruthCase:
 class CasesConfig:
     train_ur: list[float]
     interp_ur: list[float]
+    train_ur_extra: list[float]
     extrap_ur: list[float]
     truth: dict[str, TruthCase]
     ramp_update_time: float
@@ -365,6 +366,11 @@ def validate(cfg: Config) -> None:
     for name, vals in (("interp_ur", c.interp_ur), ("extrap_ur", c.extrap_ur)):
         if train & set(vals):
             errors.append(f"cases.{name} overlaps the training values")
+    held_out = set(c.interp_ur) | set(c.extrap_ur)
+    for t in c.truth.values():
+        held_out |= {t.ur, t.ur_after}
+    if held_out & set(c.train_ur_extra) or train & set(c.train_ur_extra):
+        errors.append("cases.train_ur_extra overlaps training, test or truth values")
     lo, hi = min(c.train_ur), max(c.train_ur)
     if not all(lo < u < hi for u in c.interp_ur):
         errors.append("interpolation cases must lie inside the training range")

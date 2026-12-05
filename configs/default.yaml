@@ -103,6 +103,8 @@ cases:
   # downscaling step 3: 8 training values (12 planned: 3.0 3.8 4.4 4.8 5.1 5.4 5.7 6.0 6.5 7.3 8.4 10.0)
   train_ur: [3.0, 4.4, 4.8, 5.1, 5.4, 6.0, 7.3, 10.0]
   interp_ur: [4.6, 5.55, 6.25, 7.8]
+  # v2: extra training values, largest gaps first (used only by the v2 data ablation)
+  train_ur_extra: [8.65, 4.2, 6.65, 5.7]
   extrap_ur: [2.6, 11.0]
   truth:
     # cycles are converted to time with the nominal fixed-cylinder period 1 / St_ref
