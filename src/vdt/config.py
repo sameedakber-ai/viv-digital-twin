@@ -221,6 +221,21 @@ class ROMConfig:
 
 
 @dataclass(frozen=True)
+class ROMv2Config:
+    harmonics: int
+    kernel: str
+    reference: str
+    scaled: bool
+    grid: list[float]
+
+    def ur_grid(self):
+        import numpy as np
+
+        lo, hi, step = self.grid
+        return np.arange(lo, hi + step / 2, step)
+
+
+@dataclass(frozen=True)
 class TwinConfig:
     ensemble: int
     ensemble_study: list[int]
@@ -283,6 +298,7 @@ class Config:
     cases: CasesConfig
     verification: VerificationConfig
     rom: ROMConfig
+    rom_v2: ROMv2Config
     twin: TwinConfig
     targets: TargetsConfig
     plotting: PlottingConfig

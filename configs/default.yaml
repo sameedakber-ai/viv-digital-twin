@@ -176,6 +176,13 @@ rom:
     batch: 32
     snapshot_stride: 2    # every 2nd training snapshot (about 9 per cycle) for the autoencoder (CPU budget)
 
+rom_v2:                   # phase-amplitude ROM (v2), chosen by leave-one-run-out on training runs
+  harmonics: 6
+  kernel: matern          # Matern nu = 1.5 over Ur
+  reference: wake         # phase referenced to the leading shedding POD mode
+  scaled: true            # streamwise coordinate scaled by the response frequency
+  grid: [2.5, 11.5, 0.005]  # Ur table: low, high, step
+
 twin:
   ensemble: 50
   ensemble_study: [20, 50, 100]

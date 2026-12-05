@@ -209,10 +209,12 @@ class PhaseAmpROM:
         """POD (in the scaled coordinate if ``scaled``) plus :meth:`fit`.
 
         With scaling, each run is resampled onto xi = x0 + (x - x0) f / f_ref
-        (f_ref: the lowest training frequency), so that the vortex streets of
+        (f_ref: the highest training frequency), so that the vortex streets of
         all runs share one wavelength before POD and interpolation.
         """
-        f_ref = min(response_frequency(s) for s in series) if scaled else 0.0
+        # f_ref = highest training frequency: xi <= x, so mapping a run to xi and
+        # back at its own frequency is exact everywhere in the window
+        f_ref = max(response_frequency(s) for s in series) if scaled else 0.0
         proto = cls.__new__(cls)
         proto.x, proto.x0, proto.f_ref = x, x0, f_ref
         mapped = [replace(s, field=proto.to_scaled(s.field, response_frequency(s))) for s in series]

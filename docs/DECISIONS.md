@@ -415,3 +415,34 @@ The plan above was committed in `d92de99`, before any v2 evaluation.
 
 Tuning uses training runs only. T1 to T3 and the test runs are evaluated once
 per frozen configuration; anything else is labelled post hoc.
+
+## v2: phase-amplitude ROM configuration (training runs only)
+
+Chosen by leave-one-run-out on the six interior training runs (fit on the
+other seven, roll out on the held-out end of the left-out run), before any
+test or truth run was evaluated:
+
+- Harmonics: with the exact per-run coefficients, the error floor on the
+  held-out time is 14 to 16 % with H = 4 and 5 to 7 % with H = 6 inside
+  lock-in; H = 6 is used (H = 8 gave the same leave-one-out error).
+- Cartesian interpolation of the Fourier coefficients failed (leave-one-out
+  median 74 to 83 %): with the phase referenced to y, the coefficients rotate
+  with Ur. Each harmonic is therefore interpolated as a magnitude and an
+  unwrapped angle; the phase is referenced to the leading shedding mode
+  (median 82 % against 82 % for the y reference, not decisive; wake kept);
+  Matern (nu = 1.5) beat RBF (74 % against 83 %).
+- With the exact phase given, the interpolated field shapes still had 50 to
+  87 % error at a left-out Ur, while the frequency was within 0.5 %: averaging
+  vortex streets of different wavelength blurs them. The streamwise coordinate
+  behind the cylinder is therefore scaled by the response frequency,
+  xi = x0 + (x - x0) f / f_ref with f_ref the highest training frequency (so
+  the map and its inverse are exact for every training run). Leave-one-out
+  median at 5 cycles: 67 % scaled against 81 % unscaled (phase-aligned 62 %
+  against 79 %). Scaled is used. A first version with f_ref the lowest
+  frequency lost the far wake of high-frequency runs (21 to 28 % error even at
+  the training Ur) and was discarded.
+- At the training Ur (held-out time) the chosen model has 3 to 8 % field error,
+  flat over the horizon, except the beating run at Ur = 4.4 (60 %), which a
+  periodic model cannot represent.
+- Leave-one-out doubles the gap between training points, so it is pessimistic
+  for the test cases, which sit between neighbouring training values.
