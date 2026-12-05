@@ -357,7 +357,25 @@ def make_figures(cfg: Config, paths: Paths, s: dict[str, Any]) -> list[Path]:
         files += plotting.fig_e0(
             e0, resp, {"A_peak_range": cfg.verification.A_peak_range}, out, dpi
         )
-    snaps = _snapshots(cfg, paths, sim, s)
+    # the snapshots come from the CFD arrays (a release asset); a copy is kept in
+    # results/ so that the figure can be redrawn from a clone without the arrays
+    snap_file = paths.results / "fig3_snapshots.npz"
+    try:
+        snaps = _snapshots(cfg, paths, sim, s)
+        if snaps:
+            np.savez_compressed(
+                snap_file,
+                fields=np.stack([sn["field"] for sn in snaps]),
+                titles=np.array([sn["title"] for sn in snaps]),
+            )
+    except FileNotFoundError:
+        snaps = []
+        if snap_file.exists():
+            with np.load(snap_file) as z:
+                snaps = [
+                    {"field": f, "title": str(t)}
+                    for f, t in zip(z["fields"], z["titles"], strict=True)
+                ]
     if snaps:
         files += plotting.fig_vorticity(snaps, grid.x, grid.y, grid.mask, out, dpi)
     e1 = _maybe(paths.results / "e1_rom.json")
