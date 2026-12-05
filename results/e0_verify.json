@@ -154,7 +154,7 @@
     "CL_amp": 0.34978432070171167,
     "n_cycles_avg": 24.0
    },
-   "wall_time": 9877.802934885025,
+   "wall_time": 5273.669624,
    "n_steps": 30000
   },
   "free_production": {
@@ -175,7 +175,7 @@
    },
    "settled": true,
    "t_settle": 150.0,
-   "wall_time": 2516.5468304157257,
+   "wall_time": 3290.0922929999997,
    "n_steps": 22260
   },
   "free_time": {

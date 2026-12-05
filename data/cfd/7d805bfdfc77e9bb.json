@@ -1,0 +1,53 @@
+{
+ "spec": {
+  "label": "interp_ur4.60",
+  "kind": "free",
+  "ur": 4.6,
+  "mesh": "medium",
+  "time": "half",
+  "record": true,
+  "schedule": [],
+  "record_time": 0.0,
+  "max_settle_time": 450.0
+ },
+ "key": "7d805bfdfc77e9bb",
+ "settled": false,
+ "t_settle": 450.0,
+ "t_record": 450.0,
+ "stats": {
+  "A_mean": 0.43718908679435603,
+  "A_max": 0.46930325181434696,
+  "A_rms_sqrt2": 0.4363138401334036,
+  "f": 0.19901908489722647,
+  "f_ratio": 0.9154877905272417,
+  "n_cycles": 42.0,
+  "CD_mean": 1.6657030025037418,
+  "CL_rms": 1.4664797554054831,
+  "St_lift": 0.19898446561418273
+ },
+ "wall_time": 9484.655865,
+ "n_steps": 66660,
+ "backend": "openfoam",
+ "data_file": "7d805bfdfc77e9bb.npz",
+ "extra": {
+  "mesh": {
+   "cells": 23632.0,
+   "max_aspect": 7.7152575746417,
+   "max_non_orth": 43.779902396229,
+   "max_skewness": 0.52039035406207
+  },
+  "foam": "OpenFOAM 12 (linux64GccDPInt32Opt)",
+  "case": "interp_ur4.60_7d805bfdfc77e9bb",
+  "init": "fixed_medium_half",
+  "f_resp_settle": 0.1985772440870943,
+  "record_length": 216.6,
+  "wall_clock_s": 9550.615984678268,
+  "n_segments": 8,
+  "n_snapshots": 722,
+  "snapshot_dt_min": 0.2999999999999545,
+  "snapshot_dt_max": 0.3000000000000682,
+  "nan_outside_mask": 0,
+  "max_abs_y": 0.469505425568253,
+  "surface_probe_nan": 0
+ }
+}
