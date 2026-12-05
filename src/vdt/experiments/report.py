@@ -434,6 +434,29 @@ def build_v2(cfg: Config, paths: Paths, gates_now: list[dict[str, Any]]) -> dict
                 }
             )
     out["ablation"] = abl
+    # post hoc: strong-coupling check at the E0 production case
+    tight = [
+        read_json(f)
+        for f in (paths.data).glob("*.json")
+        if read_json(f)["spec"]["label"] == "posthoc_ur5.40_tight"
+    ]
+    e0 = _maybe(paths.results / "e0_verify.json")
+    if tight and e0:
+        a_l1 = e0["checks"]["free_time"]["A_mean"]["coarse"]  # loose, production dt
+        a_l2 = e0["checks"]["free_time"]["A_mean"]["fine"]  # loose, half dt
+        a_t = tight[0]["stats"]["A_mean"]
+        dt1 = cfg.time.levels[cfg.time.production]
+        dt2 = cfg.time.levels[cfg.verification.check_time_level]
+        a_0 = a_l2 + (a_l2 - a_l1) * dt2 / (dt1 - dt2)  # linear in dt, post hoc
+        out["tight"] = {
+            "A_tight": a_t,
+            "A_loose": a_l1,
+            "A_loose_half": a_l2,
+            "A_loose_dt0": a_0,
+            "change_loose_to_tight": abs(a_l1 - a_t) / a_t,
+            "dt0_vs_tight": abs(a_0 - a_t) / a_t,
+            "solver_hours": tight[0]["wall_time"] / 3600,
+        }
     return out
 
 
@@ -590,17 +613,26 @@ def _v2_figures(cfg: Config, paths: Paths, v2: dict[str, Any], out: Path, dpi: i
         .get("response", {})
         .get("rows_all", [])
     ]
+    sim = make_simulator(cfg, paths)
+    for sp in campaign_specs(cfg)["extra"]:
+        r = sim.cache.get(sim.cache_key(sp))
+        if r is not None:
+            resp.append({"group": "extra", "ur": r.spec.ur, "A_mean": r.stats["A_mean"]})
     files += plotting.fig_v2_rom(v2, resp, out, dpi)
-    srp = paths.results / "v2" / "e2_v2_8ur_series.npz"
-    if srp.exists():
+    spec = {sp.label: sp for sp in campaign_specs(cfg)["truth"]}
+    pr = cfg.sampling.wake_probes[cfg.twin.probes_default[0]]
+    for tag, fname, lab in (
+        ("v2_8ur", "fig9_v2_t2", " (v2, phase-amplitude twin, 8 training values)"),
+        ("v2_12ur", "fig10_v2_t2_12", " (v2, phase-amplitude twin, 12 training values)"),
+    ):
+        srp = paths.results / "v2" / f"e2_{tag}_series.npz"
+        if not srp.exists():
+            continue
         with np.load(srp) as z:
-            sr = {k: z[k] for k in z.files}
-        spec = {sp.label: sp for sp in campaign_specs(cfg)["truth"]}
-        pr = cfg.sampling.wake_probes[cfg.twin.probes_default[0]]
+            sub = {k[3:]: z[k] for k in z.files if k.startswith("pa_")}
         name = "T2"
-        t_change = sr[f"pa_{name}_ts"][0] + spec[name].schedule[0][0]
-        sub = {k[3:]: v for k, v in sr.items() if k.startswith("pa_")}
-        period = read_json(paths.results / "v2" / "e2_v2_8ur.json")["pa"][name]["period"]
+        t_change = sub[f"{name}_ts"][0] + spec[name].schedule[0][0]
+        period = read_json(paths.results / "v2" / f"e2_{tag}.json")["pa"][name]["period"]
         files += plotting.fig_e2_headline(
             sub,
             name,
@@ -609,8 +641,8 @@ def _v2_figures(cfg: Config, paths: Paths, v2: dict[str, Any], out: Path, dpi: i
             f"at (x, y) = ({pr[0]:g}, {pr[1]:g}) D",
             out,
             dpi,
-            fname="fig9_v2_t2",
-            title_suffix=" (v2: phase-amplitude twin)",
+            fname=fname,
+            title_suffix=lab,
         )
     return files
 

@@ -529,7 +529,7 @@ def fig_v2_rom(v2: dict[str, Any], resp: list[dict[str, Any]], out: Path, dpi: i
         f, sf = np.asarray(rel["f"]), np.asarray(rel["f_rel_std"]) * np.asarray(rel["f"])
         axs[1].plot(u, f, color=col, label=lab)
         axs[1].fill_between(u, f - 2 * sf, f + 2 * sf, color=col, alpha=0.15, lw=0)
-    for g, mk in (("train", "o"), ("interp", "s"), ("extrap", "^")):
+    for g, mk in (("train", "o"), ("extra", "D"), ("interp", "s"), ("extrap", "^")):
         rr = [r for r in resp if r["group"] == g]
         axs[0].plot(
             [r["ur"] for r in rr],
@@ -537,9 +537,9 @@ def fig_v2_rom(v2: dict[str, Any], resp: list[dict[str, Any]], out: Path, dpi: i
             mk,
             color=INK,
             ms=3.5,
-            mfc="none" if g != "train" else INK,
+            mfc=INK if g in ("train", "extra") else "none",
             ls="none",
-            label=f"CFD, {g}",
+            label="CFD, extra training (v2)" if g == "extra" else f"CFD, {g}",
         )
     axs[0].set_xlabel("Ur")
     axs[0].set_ylabel("A/D (fundamental of y)")
