@@ -304,6 +304,19 @@ downscaling step, in the order they were made. Numbers live in
 - Virtual sensing: probes only (no displacement), k in {1, 2, 4, 8}, the first
   k of the order [2, 3, 0, 1, 4, 5, 6, 7]; field error averaged after 10 cycles.
 
+## Interruptions
+
+- The host slept several times and rebooted twice during the campaign. Runs
+  resume from their last written time. After the first reboot some
+  last-written times had empty files and output logs ended in NUL bytes; the
+  output parsers now skip such lines and `scripts/recover_cases.py` deletes
+  incomplete time directories. After the second reboot the only restart point
+  of T3 (t = 531.3 D/U, during the ramp) was incomplete, so T3 was rerun from
+  the start. The solver driver now calls `sync` after every solver call.
+- Solver times reported for the runs are the execution times in the solver
+  logs (`scripts/refresh_wall_times.py`), not wall-clock times, which include
+  the sleep periods.
+
 ## Process
 
 - Before the freeze the whole pipeline was built and debugged on the analytic
