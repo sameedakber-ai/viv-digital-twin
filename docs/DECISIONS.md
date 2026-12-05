@@ -371,3 +371,45 @@ downscaling step, in the order they were made. Numbers live in
 - Fresh-clone check (temporary directory, no OpenFOAM run, no CFD arrays):
   `make test` passed (45 tests, under two minutes) and `make report`
   reproduced every figure and both generated documents byte for byte.
+
+# v2 pass
+
+v1 is tagged `v1`; its summary and E1/E2 results are kept unchanged in
+`results/v1/`. The v2 gates are the v1 gates, unchanged (`configs/default.yaml`,
+section `targets`); no threshold is loosened.
+
+## v2 plan (frozen before any v2 evaluation on test or truth runs)
+
+1. **Extra CFD (bounded).** Up to four training runs that fill the largest
+   gaps between the v1 training values, inside the lock-in band and at its
+   edges, avoiding every test and truth value: Ur = 8.65 (gap 7.3 to 10.0,
+   upper edge), 4.2 (gap 3.0 to 4.4, lower edge), 6.65 (gap 6.0 to 7.3) and 5.7
+   (gap 5.4 to 6.0), in that order. Budget: 12 hours of wall time; median
+   solver time of a v1 free-vibration run is 1.9 h. Two runs at a time, so one
+   core stays free for the ROM and filter work. These runs are used only for
+   the data ablation (item 5).
+2. **Phase-amplitude ROM (no new CFD).** Field = mean + POD modes; each POD
+   coefficient and y are Fourier series in a phase phi with dphi/dt = 2 pi f(Ur)
+   (phase referenced to y). The harmonic coefficients, the frequency and the
+   mean shifts are fitted per training run and interpolated across Ur with
+   Gaussian processes, which also give an uncertainty between training points.
+   DMD, POD-LSTM and CAE-LSTM (v1 weights) are the baselines on the same
+   closed-loop protocol.
+3. **New metrics (reported alongside, replacing nothing).** Phase error, y
+   amplitude error, and a phase-aligned field error: per evaluation cycle, the
+   prediction is shifted by the lag (within half a cycle) that minimises its
+   error, and that error is reported next to the raw field error.
+4. **Filter fixes.** Ur as a slowly varying state with random-walk process
+   noise; RTPS inflation; N = 100 by default (study 20, 50, 100, 200); for the
+   phase-amplitude twin, the phase is updated as an angle (anomalies wrapped,
+   circular mean). The Ur process noise and the RTPS factor are tuned on
+   training runs only, using a stitched step scenario (training run at
+   Ur = 3.0 followed by the training run at Ur = 5.4). Both twins (POD-LSTM and
+   phase-amplitude) are evaluated on T1 to T3, virtual sensing (1, 2, 4, 8
+   probes), coverage over 20 seeds and speed.
+5. **Data ablation.** After the extra runs, the best ROM (and POD-LSTM, to
+   complete the two-by-two table) is retrained on 12 training values and the
+   test and truth runs are evaluated once more.
+
+Tuning uses training runs only. T1 to T3 and the test runs are evaluated once
+per frozen configuration; anything else is labelled post hoc.
