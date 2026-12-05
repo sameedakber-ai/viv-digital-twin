@@ -249,6 +249,37 @@ def rollout_case(rom: LatentROM, s: Series, warm: int) -> Rollout:
     )
 
 
+def validation_rollouts(
+    cfg: Config, train: list[Series], roms: dict[str, LatentROM]
+) -> dict[str, Any]:
+    """Post hoc: closed-loop rollouts on the validation split of each training run.
+
+    Added after the test results were seen. Each rollout starts from the last
+    ``warmup_steps`` training snapshots of the run and covers its validation
+    part (the Ur was seen in training, the time window was not). Median over runs.
+    """
+    W = cfg.rom.warmup_steps
+    _, va = train_val(cfg, train)
+    horizons = [h for h in cfg.rom.horizons_cycles if h <= 5]
+    out: dict[str, Any] = {"note": "post hoc", "horizons": horizons}
+    for name in ALL_MODELS:
+        errs: dict[int, list[float]] = {h: [] for h in horizons}
+        amp, freq = [], []
+        for s, v in zip(train, va, strict=True):
+            sv = s.slice(len(s) - len(v) - W, len(s))
+            ev = evaluate(rollout_case(roms[name], sv, W), roms[name].encoder.mask, horizons, 5)
+            for h in horizons:
+                errs[h].append(ev["field_err"][h])
+            amp.append(ev["y"]["amp_err"])
+            freq.append(ev["y"]["freq_err"])
+        out[name] = {
+            "field_err": {h: _median(errs[h]) for h in horizons},
+            "amp_err": _median(amp),
+            "freq_err": _median(freq),
+        }
+    return out
+
+
 def _median(vals: list[float]) -> float:
     v = [x for x in vals if np.isfinite(x)]
     return float(np.median(v)) if v else float("nan")
@@ -310,6 +341,7 @@ def run(cfg: Config, paths: Paths) -> dict[str, Any]:
             for name in ALL_MODELS
         }
     res["summary"] = summ
+    res["post_hoc_validation"] = validation_rollouts(cfg, train, roms)
     best = min(DL_MODELS, key=lambda m: summ["interp"][m]["field_err"][5])
     t = cfg.targets
     b = summ["interp"][best]
