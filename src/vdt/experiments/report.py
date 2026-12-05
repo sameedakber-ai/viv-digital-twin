@@ -374,7 +374,7 @@ def make_figures(cfg: Config, paths: Paths, s: dict[str, Any]) -> list[Path]:
                 out,
                 dpi,
             )
-        files += plotting.fig_e2_studies(e2, cfg.twin.coverage_levels, out, dpi)
+        files += plotting.fig_e2_studies(e2, cfg.twin.coverage_levels, cfg.twin.seeds, out, dpi)
     rt = s.get("runtimes", {})
     if "twin_rtf" in rt and "cfd_rtf" in rt:
         rows = [

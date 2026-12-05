@@ -104,7 +104,7 @@ def fig_schematic(setup: dict[str, Any], out: Path, dpi: int) -> list[Path]:
     fs = 7.2
     ax.text(-up + 0.3, hh + 0.6, "inlet: u = (U, 0)", color=BLUE, fontsize=fs)
     ax.text(down - 0.3, hh + 0.6, "outlet: p = 0", color=MUTED, fontsize=fs, ha="right")
-    ax.text(0, hh + 0.6, "top and bottom: slip", color=MUTED, fontsize=fs, ha="center")
+    ax.text(0.45 * down, hh + 0.6, "top and bottom: slip", color=MUTED, fontsize=fs, ha="center")
     ax.text(
         s["x1"], s["y1"] + 0.4, "sampling window (body frame)", color=BLUE, fontsize=fs, ha="right"
     )
@@ -273,8 +273,9 @@ def fig_e1(
     gs = fig.add_gridspec(3, 3, height_ratios=[1, 0.9, 1.2], hspace=0.5, wspace=0.32)
     ax = fig.add_subplot(gs[0, 0])
     en = np.asarray(e1["pod"]["energy"])
-    ax.plot(np.arange(1, len(en) + 1), 1 - en, color=BLUE)
+    ax.plot(np.arange(1, len(en) + 1), np.clip(1 - en, 1e-6, None), color=BLUE)
     ax.set_yscale("log")
+    ax.set_ylim(1e-6, 1.5)
     ax.axvline(e1["pod"]["r"], color=ORANGE, lw=1, ls="--")
     ax.text(e1["pod"]["r"] * 1.05, 0.3, f"r = {e1['pod']['r']}", color=ORANGE, fontsize=7.5)
     ax.set_xlabel("number of POD modes")
@@ -332,12 +333,13 @@ def fig_e1(
             a.set_yticks([])
             a.grid(False)
             a.set_title(f"{lab}, {h} cycles", fontsize=7.5)
+    top = max(a.get_position().y1 for a in fig.axes[-8:])
     fig.text(
         0.5,
-        0.335,
+        top + 0.035,
         "(e) vorticity after 5 and 20 cycles of closed-loop rollout",
         ha="center",
-        fontsize=9,
+        fontsize=9.5,
         weight="bold",
     )
     return save(fig, out, "fig4_e1_rom", dpi)
@@ -359,7 +361,7 @@ def fig_e2_headline(
     g = lambda k: sr[f"{name}_{k}"]  # noqa: E731
     ts = g("ts")
     tc = (ts - t_change) / period
-    fig, axs = plt.subplots(3, 1, figsize=(8.6, 7.2), sharex=True)
+    fig, axs = plt.subplots(3, 1, figsize=(10.6, 7.2), sharex=True)
     ax = axs[0]
     ax.plot(
         tc, g("open_y"), color=YELLOW, lw=1.0, label="open-loop ROM (Ur fixed at the initial value)"
@@ -376,7 +378,7 @@ def fig_e2_headline(
     ax.plot(tc, g("y_true"), color=INK, lw=1.0, label="truth (CFD, synthetic)")
     ax.plot(tc, g("y_mean"), color=BLUE, lw=0.9, ls="--", label="twin, analysis mean")
     ax.set_ylabel("y/D")
-    ax.legend(ncol=2, loc="upper left", fontsize=7)
+    ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=7)
     ax.set_title(f"(a) displacement, {name}")
     ax = axs[1]
     ax.fill_between(
@@ -392,7 +394,7 @@ def fig_e2_headline(
     ax.plot(tc, g("obs")[:, 1], ".", color=ORANGE, ms=1.5, label="noisy reading")
     ax.set_ylabel("p / (rho U^2)")
     ax.set_title(f"(b) wake pressure probe {probe_label}")
-    ax.legend(ncol=3, loc="upper left", fontsize=7)
+    ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=7)
     ax = axs[2]
     ax.fill_between(
         tc, g("ur_lo"), g("ur_hi"), color=BLUE, alpha=0.25, lw=0, label="twin, 90 % interval"
@@ -402,7 +404,7 @@ def fig_e2_headline(
     ax.set_ylabel("Ur")
     ax.set_xlabel("cycles after the change")
     ax.set_title("(c) reduced-velocity estimate")
-    ax.legend(loc="lower right")
+    ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=7)
     for a in axs:
         a.axvline(0, color=MUTED, lw=0.8, ls=":")
     return save(fig, out, f"fig5_e2_{name.lower()}", dpi, note=NOTE_TWIN)
@@ -411,7 +413,9 @@ def fig_e2_headline(
 # ---------------------------------------------------------------- Figure 6
 
 
-def fig_e2_studies(e2: dict[str, Any], levels: list[float], out: Path, dpi: int) -> list[Path]:
+def fig_e2_studies(
+    e2: dict[str, Any], levels: list[float], n_seeds: int, out: Path, dpi: int
+) -> list[Path]:
     """Field error vs number of probes, coverage vs nominal, ensemble size."""
     fig, axs = plt.subplots(1, 3, figsize=(9.6, 3.2))
     vs = e2["virtual_sensing"]
@@ -447,7 +451,7 @@ def fig_e2_studies(e2: dict[str, Any], levels: list[float], out: Path, dpi: int)
         ax.plot(levels, cc[k], "o-", color=col, ms=3.5, label=lab)
     ax.set_xlabel("nominal interval")
     ax.set_ylabel("empirical coverage")
-    ax.set_title("(b) calibration, T1, 20 seeds")
+    ax.set_title(f"(b) calibration, T1, {n_seeds} seeds")
     ax.legend()
     ax = axs[2]
     es = e2["ensemble_size"]
@@ -462,7 +466,9 @@ def fig_e2_studies(e2: dict[str, Any], levels: list[float], out: Path, dpi: int)
     ax2.set_ylim(0, 1.05)
     ax2.grid(False)
     ax.set_title("(c) ensemble size, T1")
-    ax.legend(loc="upper right")
+    h1, l1 = ax.get_legend_handles_labels()
+    h2, l2 = ax2.get_legend_handles_labels()
+    ax.legend(h1 + h2, l1 + l2, loc="center right")
     fig.tight_layout()
     return save(fig, out, "fig6_e2_studies", dpi, note=NOTE_TWIN)
 
