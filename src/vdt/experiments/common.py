@@ -23,6 +23,7 @@ class Paths:
 
     repo: Path
     backend: str = "openfoam"
+    models_name: str = "models"  # data/<models_name> holds the trained weights
 
     @property
     def cases(self) -> Path:
@@ -39,7 +40,7 @@ class Paths:
 
     @property
     def models(self) -> Path:
-        sub = "models" if self.backend == "openfoam" else f"models_{self.backend}"
+        sub = self.models_name if self.backend == "openfoam" else f"models_{self.backend}"
         return self.repo / "data" / sub
 
     @property

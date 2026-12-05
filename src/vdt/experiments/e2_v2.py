@@ -48,7 +48,7 @@ class Twins:
 
     def __init__(self, cfg: Config, paths: Paths, tag: str, train: list[Series]) -> None:
         self.cfg = cfg
-        models = fit_or_load(cfg, paths, train)
+        models = fit_or_load(cfg, paths, train, with_cae=False)
         self.lstm = models["roms"]["pod_lstm"]
         tr, va = train_val(cfg, train)
         self.x_tr = [self.lstm.to_x(s.field, s.y) for s in tr]

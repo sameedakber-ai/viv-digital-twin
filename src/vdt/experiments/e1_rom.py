@@ -114,8 +114,13 @@ def _train_dyn(
     return model, info
 
 
-def fit_or_load(cfg: Config, paths: Paths, train: list[Series]) -> dict[str, Any]:
-    """Train every model (or load the saved weights if the manifest matches)."""
+def fit_or_load(
+    cfg: Config, paths: Paths, train: list[Series], with_cae: bool = True
+) -> dict[str, Any]:
+    """Train every model (or load the saved weights if the manifest matches).
+
+    ``with_cae`` False skips the autoencoder (v2 data ablation).
+    """
     torch.set_num_threads(cfg.compute.torch_threads)
     d = paths.models
     d.mkdir(parents=True, exist_ok=True)
@@ -154,6 +159,14 @@ def fit_or_load(cfg: Config, paths: Paths, train: list[Series]) -> dict[str, Any
         dyn_pod, info["pod_lstm"] = _train_dyn(cfg, xs_tr_pod, xs_va_pod, urs, cfg.seed + 1)
         torch.save(dyn_pod.state_dict(), d / "pod_lstm.pt")
 
+    if not with_cae:
+        if not have:
+            man_path.write_text(json.dumps(info, indent=1))
+        roms = {
+            "dmd": LatentROM("dmd", pod, sc_pod, dmd),
+            "pod_lstm": LatentROM("pod_lstm", pod, sc_pod, dyn_pod),
+        }
+        return {"roms": roms, "info": info, "pod": pod, "train_x": {"pod": xs_tr_pod}}
     # ---- CAE
     cc = cfg.rom.cae
     if have:

@@ -61,9 +61,9 @@ def _median(v: list[float]) -> float:
     return float(np.median(a)) if a else float("nan")
 
 
-def summarise(cases: list[dict[str, Any]], H: list[int]) -> dict[str, Any]:
+def summarise(cases: list[dict[str, Any]], H: list[int], models: list[str]) -> dict[str, Any]:
     out = {}
-    for m in MODELS:
+    for m in models:
         out[m] = {
             q: {h: _median([c["models"][m][q][h] for c in cases]) for h in H}
             for q in ("field_err", "field_err_aligned", "field_err_fluct", "phase_drift")
@@ -79,11 +79,13 @@ def run(
     tag: str = "v2_8ur",
     train: list[Series] | None = None,
     models: dict[str, Any] | None = None,
+    with_cae: bool = True,
 ) -> dict[str, Any]:
     """Evaluate all models; ``tag`` names the output (results/v2/e1_<tag>.json)."""
     train = train if train is not None else load_group(cfg, paths, "train")
-    v1 = models if models is not None else fit_or_load(cfg, paths, train)["roms"]
+    v1 = models if models is not None else fit_or_load(cfg, paths, train, with_cae)["roms"]
     mask = v1["pod_lstm"].encoder.mask
+    models = [m for m in ALL_MODELS if m in v1] + ["phase_amp"]
     t0 = time.time()
     pa = build_phase_amp(cfg, train, mask)
     fit_s = time.time() - t0
@@ -105,7 +107,7 @@ def run(
     for group in ("interp", "extrap"):
         for s in load_group(cfg, paths, group):
             case = {"label": s.label, "ur": float(s.ur[0]), "models": {}}
-            for name in MODELS:
+            for name in models:
                 t1 = time.perf_counter()
                 ro = roll(name, s)
                 ev = evaluate(ro, mask, H, cfg.rom.amp_cycles)
@@ -121,16 +123,16 @@ def run(
     for s, v in zip(train, va, strict=True):
         sv = s.slice(len(s) - len(v) - W, len(s))
         case = {"label": s.label, "ur": float(s.ur[0]), "models": {}}
-        for name in MODELS:
+        for name in models:
             case["models"][name] = _metrics(evaluate(roll(name, sv), mask, hv, 5))
         val_cases.append(case)
     res["cases"] = cases
-    res["summary"] = {g: summarise(c, H) for g, c in cases.items()}
-    res["summary"]["train_heldout"] = summarise(val_cases, hv)
+    res["summary"] = {g: summarise(c, H, models) for g, c in cases.items()}
+    res["summary"]["train_heldout"] = summarise(val_cases, hv, models)
     res["train_heldout_note"] = "post hoc for the v1 models"
     t = cfg.targets
     gates = {}
-    for m in MODELS:
+    for m in models:
         b = res["summary"]["interp"][m]
         gates[m] = {
             "field_err_5": b["field_err"][5],
