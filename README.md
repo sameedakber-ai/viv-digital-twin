@@ -8,7 +8,7 @@ A 2D CFD model of an elastically mounted cylinder (OpenFOAM, two-way fluid-struc
 
 v1 (tag `v1`) failed most gates because its models did not interpolate between the training values of Ur. v2 keeps every v1 gate unchanged and reuses every v1 CFD run. It adds a physics-structured ROM, fixes the filter and adds 4 training runs for a separate data ablation. All v2 settings were chosen on training runs only and frozen before the single evaluation on the test and truth runs (docs/DECISIONS.md).
 
-| id | criterion | target | v1 | v2, 8 values | 
+| id | criterion (E1: v1 POD-LSTM, v2 phase-amplitude) | target | v1 | v2, 8 values | 
 |---|---|---|---|---|
 | E0-St | fixed cylinder St vs reference 0.165 | within 3 % | 0.1681 (1.9 %) (pass) | 0.1681 (1.9 %) (pass) | 
 | E0-CD_mean | fixed cylinder mean CD vs reference 1.327 | within 5 % | 1.3863 (4.5 %) (pass) | 1.3863 (4.5 %) (pass) | 
@@ -43,12 +43,20 @@ What changed and what it fixed:
 - **Random walk on Ur, RTPS, N = 100, angle-aware phase updates.** Tuned on a stitched training step. With the POD-LSTM unchanged, this alone brings the Ur interval to contain the truth in 100 % of seeds (v1: 45 %) and the y coverage to 86 % (v1: 67 %), but not the step: the POD-LSTM twin still re-converges in only 5 % of the seeds.
 - **Both together (phase-amplitude twin).** After the step of T2 the twin re-converges in 100 % of the seeds (v1: 5 %), with a median lag of 26.6 cycles against the target of 10, and its field error after the spin-up is 30 % against 106 % for its open-loop model (v1 twin: 232 %). On T3 it is 44 % against 105 % (v1: 319 %). Ur on T1 is within 1.4 %.
 
+Data against method (interpolation ROM error after five cycles; twin metrics on T1 and T2):
+
+| configuration | ROM field error, 5 cycles | T1 twin/open-loop ratio | T1 Ur error | T2 lag (cycles) | T2 Ur tracking error | T1 y coverage |
+|---|---|---|---|---|---|---|
+| v1: POD-LSTM, v1 filter, 8 values | 100 % | 0.63 | 4.2 % | not re-converged | 33 % | 67 % |
+| POD-LSTM, v2 filter, 8 values | 100 % | 0.64 | 4.8 % | not re-converged | 29 % | 86 % |
+| phase-amplitude, v2 filter, 8 values | 70 % | 1.14 | 1.4 % | 26.6 | 11 % | 100 % |
+
 Still failing, plainly:
 
 - The field error at unseen Ur (70 % after five cycles) is far above 10 %, and the frequency error (2.19 %) just misses 2 %. The ROM is weakest at the edges of the lock-in band, where the response beats and the amplitude changes steeply (figure 8).
 - The T1 ratio fails for the phase-amplitude twin (1.14): its open-loop model is already good at the constant Ur of T1 (27 % error), and the twin, which starts without knowing the state or Ur, does not beat it (31 %).
-- The T2 lag (26.6 cycles) misses the target: the estimate reaches the new Ur within a few cycles but leaves the 5 % band again from time to time.
-- Coverage of y on T1 is now too wide (100 %; the observation error includes the training residual of the periodic fit, which is large compared with the fit error at T1).
+- The T2 lag (26.6 cycles) misses the target. The gate counts the time after which the estimate stays within 5 % of the new Ur to the end of the run; in the seed of figure 9 the estimate reaches the new value within a few cycles, but its fluctuations leave the 5 % band again for a long time.
+- Coverage of y on T1 is now too wide (99.9 %): the observation error adds the training residual of the periodic fit to the sensor noise, and at the constant Ur of T1, where the periodic model fits well, that makes the intervals too wide.
 - Below lock-in Ur is not identifiable: the cylinder barely moves and the readings look alike from Ur = 3 to 10 (figure 9, before the step).
 
 ![v2 twin on the step change T2](results/figures/fig9_v2_t2.png)

@@ -28,9 +28,20 @@ What changed and what it fixed:
 - **Random walk on Ur, RTPS, N = 100, angle-aware phase updates.** Tuned on a stitched training step. With the POD-LSTM unchanged, this alone brings the Ur interval to contain the truth in {{ l8.T1.summary.ur_contains_frac | pct(0) }} of seeds (v1: {{ s.e2.T1.summary.ur_contains_frac | pct(0) }}) and the y coverage to {{ l8.T1.coverage.y | pct(0) }} (v1: {{ s.e2.T1.coverage.y | pct(0) }}), but not the step: the POD-LSTM twin still re-converges in only {{ l8.T2.summary.lag_reconverged_frac | pct(0) }} of the seeds.
 - **Both together (phase-amplitude twin).** After the step of T2 the twin re-converges in {{ p8.T2.summary.lag_reconverged_frac | pct(0) }} of the seeds (v1: {{ s.e2.T2.summary.lag_reconverged_frac | pct(0) }}), with a median lag of {{ p8.T2.summary.lag_median_cycles | f(1) }} cycles against the target of {{ s.e2.gates.T2_lag_cycles.target | f(0) }}, and its field error after the spin-up is {{ p8.T2.field_err_twin | pct(0) }} against {{ p8.T2.field_err_open | pct(0) }} for its open-loop model (v1 twin: {{ s.e2.T2.field_err_twin | pct(0) }}). On T3 it is {{ p8.T3.field_err_twin | pct(0) }} against {{ p8.T3.field_err_open | pct(0) }} (v1: {{ s.e2.T3.field_err_twin | pct(0) }}). Ur on T1 is within {{ p8.T1.summary.ur_err_median | pct }}.
 {% if v2.has_12 %}
-- **More data.** {% include "v2_data.j2" ignore missing %}
+{% set e112 = v2.e1.v2_12ur %}{% set p12 = v2.e2.v2_12ur.pa %}{% set l12 = v2.e2.v2_12ur.lstm %}
+- **More data ({{ v2.train_ur_extra | length }} extra training runs, Ur = {{ v2.train_ur_extra | join(", ") }}).** With twelve training values the field error after five cycles at unseen Ur falls to {{ e112.interp.pod_lstm.field_err["5"] | pct(0) }} for the POD-LSTM (from {{ e18.interp.pod_lstm.field_err["5"] | pct(0) }}) and to {{ e112.interp.phase_amp.field_err["5"] | pct(0) }} for the phase-amplitude ROM (from {{ e18.interp.phase_amp.field_err["5"] | pct(0) }}); the phase-amplitude frequency error drops to {{ e112.interp.phase_amp.freq_err | pct(2) }}.
 {% endif %}
 
+{% if v2.ablation %}
+Data against method (interpolation ROM error after five cycles; twin metrics on T1 and T2):
+
+| configuration | ROM field error, 5 cycles | T1 twin/open-loop ratio | T1 Ur error | T2 lag (cycles) | T2 Ur tracking error | T1 y coverage |
+|---|---|---|---|---|---|---|
+{% for a in v2.ablation %}
+| {{ a.label }} | {{ a.field5 | pct(0) }} | {{ a.ratio | f(2) }} | {{ a.ur_err | pct(1) }} | {{ a.lag | f(1) if a.lag is not none else "not re-converged" }} | {{ a.t2_track | pct(0) }} | {{ a.cov_y | pct(0) }} |
+{% endfor %}
+
+{% endif %}
 Still failing, plainly:
 
 - The field error at unseen Ur ({{ e18.interp.phase_amp.field_err["5"] | pct(0) }} after five cycles) is far above 10 %, and the frequency error ({{ e18.interp.phase_amp.freq_err | pct(2) }}) just misses 2 %. The ROM is weakest at the edges of the lock-in band, where the response beats and the amplitude changes steeply (figure 8).
