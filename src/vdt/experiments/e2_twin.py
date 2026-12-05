@@ -43,6 +43,7 @@ def settings_from(
         ur_bounds=(min(urs), max(urs)),
         warm=cfg.rom.warmup_steps,
         levels=tuple(tw.coverage_levels),
+        inflation_method=tw.inflation_method,
     )
 
 

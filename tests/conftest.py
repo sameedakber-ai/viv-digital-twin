@@ -58,7 +58,7 @@ def small_config() -> Config:
         cfg.twin,
         ensemble=12,
         ensemble_study=[8, 12],
-        inflation_grid=[1.0, 1.05],
+        inflation_grid=[0.0, 0.5],
         seeds=2,
         tuning_seeds=1,
         study_seeds=1,

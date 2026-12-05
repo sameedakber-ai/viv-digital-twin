@@ -86,3 +86,15 @@ def test_reconvergence_lag() -> None:
     # 6 - est <= 0.3 when exp(-(t-50)/5) <= 0.15, t >= 59.5
     assert lag == pytest.approx(10.0)
     assert np.isnan(reconvergence_lag(ts, np.full_like(ts, 4.0), 6.0, 50.0, 0.05))
+
+
+def test_rtps_relaxes_spread_toward_prior() -> None:
+    from vdt.twin.enkf import rtps
+
+    rng = np.random.default_rng(4)
+    Zf = rng.standard_normal((3, 2000)) * np.array([[2.0], [1.0], [0.5]])
+    Za = 0.5 * (Zf - Zf.mean(1, keepdims=True)) + 1.0
+    for alpha, expect in ((0.0, 0.5), (0.5, 0.75), (1.0, 1.0)):
+        Zr = rtps(Za, Zf, alpha)
+        np.testing.assert_allclose(Zr.mean(1), Za.mean(1), atol=1e-12)
+        np.testing.assert_allclose(Zr.std(1, ddof=1) / Zf.std(1, ddof=1), expect, rtol=1e-10)

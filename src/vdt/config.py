@@ -223,6 +223,7 @@ class ROMConfig:
 class TwinConfig:
     ensemble: int
     ensemble_study: list[int]
+    inflation_method: str
     inflation_grid: list[float]
     ur_prior_mean: float
     ur_prior_std: float
@@ -386,6 +387,8 @@ def validate(cfg: Config) -> None:
             errors.append(f"time level {name}: dt must divide protocol.sample_interval")
     if cfg.rom.field not in ("vorticity", "velocity"):
         errors.append("rom.field must be vorticity or velocity")
+    if cfg.twin.inflation_method not in ("multiplicative", "rtps"):
+        errors.append("twin.inflation_method must be multiplicative or rtps")
     if cfg.twin.hidden_update not in ("augmented", "frozen"):
         errors.append("twin.hidden_update must be augmented or frozen")
     if any(i >= len(s.wake_probes) for i in cfg.twin.probes_default):

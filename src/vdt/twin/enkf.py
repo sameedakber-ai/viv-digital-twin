@@ -10,8 +10,9 @@ covariance R = diag(r):
     K = P_zy P_yy^{-1}
     Z_a[:, j] = Z[:, j] + K (d + e_j - HZ[:, j]),   e_j ~ N(0, R)
 
-(Burgers, van Leeuwen and Evensen 1998; Evensen 2009). Multiplicative
-inflation scales the anomalies by lambda before the analysis.
+(Burgers, van Leeuwen and Evensen 1998; Evensen 2009). Spread is maintained
+either by multiplicative inflation of the forecast anomalies (factor lambda) or
+by relaxation of the analysis spread to the prior spread (RTPS, factor alpha).
 """
 
 from __future__ import annotations
@@ -23,6 +24,25 @@ def inflate(Z: np.ndarray, lam: float) -> np.ndarray:
     """Scale the ensemble anomalies by ``lam``. Z: (n, N)."""
     m = Z.mean(axis=1, keepdims=True)
     return m + lam * (Z - m)
+
+
+def rtps(Za: np.ndarray, Zf: np.ndarray, alpha: float) -> np.ndarray:
+    """Relaxation to prior spread (Whitaker and Hamill 2012).
+
+    Each component's analysis anomalies are scaled so that its spread moves a
+    fraction ``alpha`` of the way back to the forecast spread:
+    sigma <- sigma_a + alpha (sigma_f - sigma_a). Unlike inflating the forecast
+    by a constant factor every step, the spread can never exceed the forecast
+    spread, so unobserved components cannot grow without bound.
+
+    Args:
+        Za: (n, N) analysis ensemble; Zf: (n, N) forecast ensemble; alpha in [0, 1].
+    """
+    m = Za.mean(axis=1, keepdims=True)
+    sa = Za.std(axis=1, ddof=1, keepdims=True)
+    sf = Zf.std(axis=1, ddof=1, keepdims=True)
+    factor = np.where(sa > 0, 1.0 + alpha * (sf - sa) / np.where(sa > 0, sa, 1.0), 1.0)
+    return m + factor * (Za - m)
 
 
 def kalman_gain(Z: np.ndarray, HZ: np.ndarray, r: np.ndarray) -> np.ndarray:

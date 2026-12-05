@@ -36,7 +36,7 @@ import torch
 from vdt.rom.data import Series
 from vdt.rom.pod_lstm import LatentROM
 from vdt.rom.rollout import relative_errors
-from vdt.twin.enkf import analysis, inflate
+from vdt.twin.enkf import analysis, inflate, rtps
 from vdt.twin.sensors import ProbeOperator, SensorSet, noise_std, observe
 
 
@@ -55,6 +55,7 @@ class TwinSettings:
     ur_bounds: tuple[float, float]
     warm: int
     levels: tuple[float, ...] = (0.9,)
+    inflation_method: str = "multiplicative"  # or "rtps" (``inflation`` is then alpha)
 
 
 @dataclass
@@ -170,10 +171,14 @@ def run_twin(
                 h.numpy().transpose(0, 2, 1).reshape(L * H, N),
                 c.numpy().transpose(0, 2, 1).reshape(L * H, N),
             ]
-        Z = inflate(np.vstack(parts).astype(np.float64), settings.inflation)
+        Z = np.vstack(parts).astype(np.float64)
+        if settings.inflation_method == "multiplicative":
+            Z = inflate(Z, settings.inflation)
         xz = Z[:n_x].T
         HZ = predict_obs(xz)
         Za = analysis(Z, HZ, obs[k], r, rng)
+        if settings.inflation_method == "rtps":
+            Za = rtps(Za, Z, settings.inflation)
         xa = Za[:n_x].T
         ur = np.clip(Za[n_x] * ur_std_norm, lo, hi)
         if settings.hidden_update == "augmented":
