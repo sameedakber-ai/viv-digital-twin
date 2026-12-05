@@ -210,6 +210,17 @@ twin:
   t1_window: [10, 11]     # cycles after the start of T1 used for the T1 gates
   reconverge_tol: 0.05
 
+twin_v2:                  # v2 filter (both twins); tuned on a stitched training step only
+  ensemble: 100
+  ensemble_study: [20, 50, 100, 200]
+  ur_noise_grid: [0.005, 0.01, 0.02, 0.04]  # relative random-walk step of Ur per snapshot
+  rtps_grid: [0.25, 0.5, 0.75, 0.9]
+  tuning_seeds: 3
+  tuning_runs: [3.0, 5.4]  # training run before and after the stitched step
+  phase_floor: 0.02       # phase noise floor, rad per snapshot (phase-amplitude twin)
+  alpha_rho: 0.99         # amplitude-factor relaxation per snapshot
+  alpha_noise: 0.01
+
 targets:                  # frozen before training; see docs/DECISIONS.md
   rom_field_err_5: 0.10
   rom_amp_err: 0.05

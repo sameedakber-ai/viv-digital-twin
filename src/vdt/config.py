@@ -265,6 +265,19 @@ class TwinConfig:
 
 
 @dataclass(frozen=True)
+class TwinV2Config:
+    ensemble: int
+    ensemble_study: list[int]
+    ur_noise_grid: list[float]
+    rtps_grid: list[float]
+    tuning_seeds: int
+    tuning_runs: list[float]
+    phase_floor: float
+    alpha_rho: float
+    alpha_noise: float
+
+
+@dataclass(frozen=True)
 class TargetsConfig:
     rom_field_err_5: float
     rom_amp_err: float
@@ -300,6 +313,7 @@ class Config:
     rom: ROMConfig
     rom_v2: ROMv2Config
     twin: TwinConfig
+    twin_v2: TwinV2Config
     targets: TargetsConfig
     plotting: PlottingConfig
     source: str = field(default="", compare=False)

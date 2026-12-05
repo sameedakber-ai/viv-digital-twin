@@ -446,3 +446,23 @@ test or truth run was evaluated:
   periodic model cannot represent.
 - Leave-one-out doubles the gap between training points, so it is pessimistic
   for the test cases, which sit between neighbouring training values.
+
+## v2: filter configuration (training runs only)
+
+- Both twins use N = 100 (study 20, 50, 100, 200), RTPS, and a random walk on
+  Ur. The Ur step (relative, per snapshot; grid 0.005, 0.01, 0.02, 0.04) and
+  the RTPS factor (0.25, 0.5, 0.75, 0.9) are tuned per twin on a stitched
+  training scenario: the training run at Ur = 3.0 followed by the one at 5.4,
+  3 seeds per setting. Rule: lowest mean relative Ur error after the stitch
+  among settings with y coverage in [75 %, 97 %]; if none, the lowest sum of
+  that error and the distance of the coverage from 90 %.
+- Phase-amplitude twin: state (phase, Ur, amplitude factor); phase noise from
+  the GP frequency uncertainty plus a floor of 0.02 rad per snapshot;
+  amplitude factor relaxes to 1 (0.99 per snapshot, noise 0.01); observation
+  error = sensor noise plus the mean training residual of the periodic fit.
+- A probe on the stitched scenario (before tuning) showed that Ur is not
+  identifiable outside lock-in: with the cylinder nearly still, the readings at
+  Ur = 3.0 and 10 look alike, and the estimate went to the upper bound before
+  the stitch and to the true value within a cycle after it.
+- POD-LSTM twin: as v1 (augmented hidden state, h clipped), with N = 100 and
+  the tuned Ur step and RTPS.
