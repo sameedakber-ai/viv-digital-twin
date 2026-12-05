@@ -1,7 +1,7 @@
 # Decisions and deviations
 
 **Frozen targets:** the gate targets (`configs/default.yaml`, section `targets`), the E0
-reference values and the metric definitions below were committed in `563330f`
+reference values and the metric definitions below were committed in `02bc503`
 before any model was trained on CFD data. Later changes to them are listed here and
 labelled.
 
@@ -332,7 +332,7 @@ downscaling step, in the order they were made. Numbers live in
 
 ## Evaluation order
 
-- The final ROM weights were committed in `eda353f` before any test or truth run
+- The final ROM weights were committed in `2a0d680` before any test or truth run
   was evaluated. While the last test runs were still computing, the evaluation
   code was run once on the three finished interpolation runs (Ur = 4.6, 5.55,
   6.25) to check it for bugs. It showed large rollout errors (for example
