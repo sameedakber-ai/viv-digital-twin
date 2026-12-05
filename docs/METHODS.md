@@ -166,3 +166,62 @@ inside the analysis interval.
 - Free-vibration sanity across the training Ur: lock-in band with f/f_n near 1,
   peak A/D within the literature range.
 - Moving-mesh quality: checkMesh at the time of largest displacement.
+
+## 7. v2: phase-amplitude ROM
+
+Lock-in VIV and the wake behind the cylinder are close to a limit cycle. The
+v2 ROM gives the model that structure and lets the dependence on Ur live in a
+few smooth functions instead of in network weights.
+
+**Representation.** Every signal s (each POD coefficient of the field, y and
+each wake probe) is a Fourier series in a phase phi,
+
+    s(phi; Ur) = c_0(Ur) + sum_{h=1..6} m_h(Ur) sin(h phi + theta_h(Ur)),
+    dphi/dt = 2 pi f(Ur).
+
+The phase is referenced to the leading shedding POD mode (its fundamental is a
+pure sine). For each training run the frequency f is the measured response
+frequency and the coefficients are least-squares fits on its training split.
+
+**Interpolation across Ur.** The frequency, the mean shifts c_0, the
+magnitudes m_h and the angles theta_h (unwrapped across the runs in order of
+Ur) are interpolated with Gaussian processes (Matern, nu = 1.5, with a small
+fitted noise term; one GP per scalar for f and for y, one shared kernel for
+the field and probe coefficients). Interpolating magnitude and angle instead of
+the Cartesian coefficients keeps a phase that turns with Ur from looking like
+an amplitude that vanishes. The GP standard deviation shows where the
+interpolation is least reliable (figure 8).
+
+**Frequency-scaled coordinate.** The vortex street is a travelling wave whose
+wavelength scales with 1/f. Averaging the fields of two runs with different f
+blurs the street instead of moving it. Before POD, each run is therefore
+resampled onto xi = x0 + (x - x0) f / f_ref behind the cylinder (x0 = 0.5D,
+f_ref the highest training frequency), and the predicted field is mapped back
+with the interpolated f(Ur). With f_ref the highest frequency, xi <= x, so the
+map and its inverse are exact for every training run inside the window.
+
+**Closed-loop prediction.** From the common warm-up window, the initial phase
+is the one that best fits the warm-up POD coefficients and y; the model then
+runs with phi advancing at 2 pi f(Ur). It cannot drift in frequency beyond the
+error of f(Ur), and it cannot represent beating or transients.
+
+## 8. v2: filter
+
+Both v2 twins use N = 100 members, relaxation to prior spread, and a random
+walk on Ur, Ur <- Ur (1 + q eps), so that Ur can move after a change; q and the
+RTPS factor are tuned on a stitched training scenario (training run at
+Ur = 3.0 followed by the training run at Ur = 5.4).
+
+**Phase-amplitude twin.** The state of a member is (phi, Ur, alpha), where
+alpha scales the fluctuating part of every signal. Forecast: phi advances by
+2 pi f(Ur) dt plus noise whose size follows the GP uncertainty of f; Ur takes
+its random-walk step; alpha relaxes to one. The readings (y and the probes)
+are the ROM signals at the member's state; the observation error adds the
+training residual of the periodic fit to the sensor noise. In the analysis,
+phi is an angle: its anomalies are taken about the circular mean and wrapped
+to (-pi, pi] before the Kalman update, the result is wrapped back, and the
+ensemble phase is summarised by its circular mean. The field estimate is the
+ROM field at (circular-mean phi, mean Ur, mean alpha).
+
+**POD-LSTM twin (v2 filter).** As in v1 (augmented hidden state), with
+N = 100, RTPS and the tuned random walk on Ur.

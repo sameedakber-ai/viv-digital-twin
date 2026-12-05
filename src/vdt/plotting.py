@@ -359,6 +359,8 @@ def fig_e2_headline(
     probe_label: str,
     out: Path,
     dpi: int,
+    fname: str | None = None,
+    title_suffix: str = "",
 ) -> list[Path]:
     """Truth, open-loop ROM and EnKF twin for y and one probe, and the Ur estimate."""
     g = lambda k: sr[f"{name}_{k}"]  # noqa: E731
@@ -382,7 +384,7 @@ def fig_e2_headline(
     ax.plot(tc, g("y_mean"), color=BLUE, lw=0.9, ls="--", label="twin, analysis mean")
     ax.set_ylabel("y/D")
     ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=7)
-    ax.set_title(f"(a) displacement, {name}")
+    ax.set_title(f"(a) displacement, {name}{title_suffix}")
     ax = axs[1]
     ax.fill_between(
         tc,
@@ -410,7 +412,7 @@ def fig_e2_headline(
     ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=7)
     for a in axs:
         a.axvline(0, color=MUTED, lw=0.8, ls=":")
-    return save(fig, out, f"fig5_e2_{name.lower()}", dpi, note=NOTE_TWIN)
+    return save(fig, out, fname or f"fig5_e2_{name.lower()}", dpi, note=NOTE_TWIN)
 
 
 # ---------------------------------------------------------------- Figure 6
@@ -507,3 +509,79 @@ def fig_speed(rows: list[dict[str, Any]], out: Path, dpi: int) -> list[Path]:
         note="One CPU process per run (Intel i7-6820HQ, WSL2). CFD: medium mesh, dt = 0.01 D/U.",
         footer_y=-0.12,
     )
+
+
+# ---------------------------------------------------------------- v2
+
+
+def fig_v2_rom(v2: dict[str, Any], resp: list[dict[str, Any]], out: Path, dpi: int) -> list[Path]:
+    """GP interpolation of the response across Ur with its uncertainty, and ROM errors."""
+    fig, axs = plt.subplots(1, 3, figsize=(10.4, 3.3))
+    tags = [k for k in ("v2_8ur", "v2_12ur") if k in v2["e1"]]
+    styles = {"v2_8ur": (BLUE, "8 training values"), "v2_12ur": (ORANGE, "12 training values")}
+    for tag in tags:
+        rel = v2["e1"][tag]["reliability"]
+        u = np.asarray(rel["ur"])
+        col, lab = styles[tag]
+        A, sA = np.asarray(rel["A_y"]), np.asarray(rel["A_y_std"])
+        axs[0].plot(u, A, color=col, label=f"GP mean, {lab}")
+        axs[0].fill_between(u, A - 2 * sA, A + 2 * sA, color=col, alpha=0.15, lw=0)
+        f, sf = np.asarray(rel["f"]), np.asarray(rel["f_rel_std"]) * np.asarray(rel["f"])
+        axs[1].plot(u, f, color=col, label=lab)
+        axs[1].fill_between(u, f - 2 * sf, f + 2 * sf, color=col, alpha=0.15, lw=0)
+    for g, mk in (("train", "o"), ("interp", "s"), ("extrap", "^")):
+        rr = [r for r in resp if r["group"] == g]
+        axs[0].plot(
+            [r["ur"] for r in rr],
+            [r["A_mean"] for r in rr],
+            mk,
+            color=INK,
+            ms=3.5,
+            mfc="none" if g != "train" else INK,
+            ls="none",
+            label=f"CFD, {g}",
+        )
+    axs[0].set_xlabel("Ur")
+    axs[0].set_ylabel("A/D (fundamental of y)")
+    axs[0].set_title("(a) amplitude: GP mean +/- 2 sd")
+    axs[0].legend(fontsize=6.5)
+    axs[1].set_xlabel("Ur")
+    axs[1].set_ylabel("response frequency f D/U")
+    axs[1].set_title("(b) frequency: GP mean +/- 2 sd")
+    ax = axs[2]
+    e1 = v2["e1"]["v2_8ur"]
+    H = sorted(int(h) for h in e1["interp"]["phase_amp"]["field_err"])
+    names = {
+        "dmd": "DMD",
+        "pod_lstm": "POD-LSTM",
+        "cae_lstm": "CAE-LSTM",
+        "phase_amp": "phase-amplitude",
+    }
+    colors = {"dmd": YELLOW, "pod_lstm": BLUE, "cae_lstm": PURPLE, "phase_amp": AQUA}
+    for m, c in colors.items():
+        if m not in e1["interp"]:
+            continue
+        ax.plot(
+            H,
+            [e1["interp"][m]["field_err"][str(h)] for h in H],
+            "o-",
+            color=c,
+            ms=3,
+            label=names[m],
+        )
+        ax.plot(
+            H,
+            [e1["interp"][m]["field_err_aligned"][str(h)] for h in H],
+            "o--",
+            color=c,
+            ms=3,
+            lw=0.9,
+        )
+    ax.set_xscale("log")
+    ax.set_xticks(H, [str(h) for h in H])
+    ax.set_xlabel("rollout horizon (cycles)")
+    ax.set_ylabel("relative L2 field error")
+    ax.set_title("(c) unseen Ur, 8 values (dashed: phase-aligned)")
+    ax.legend(fontsize=6.5)
+    fig.tight_layout()
+    return save(fig, out, "fig8_v2_rom", dpi)

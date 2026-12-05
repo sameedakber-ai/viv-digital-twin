@@ -278,7 +278,163 @@ def build_summary(cfg: Config, paths: Paths) -> dict[str, Any]:
             s["e2"][n]["field_err_open"] = e2[n]["open_loop_field_err_after_spinup"]
     s["gates"] = gates
     s["runtimes"] = runtime_table(cfg, paths, resp, camp, e1, e2)
+    s["v2"] = build_v2(cfg, paths, gates)
     return s
+
+
+def _gate_e1(e1v2: dict[str, Any], model: str, t: Any) -> dict[str, Any]:
+    g = e1v2["gates"][model]
+    return {
+        "E1-field5": (pct(g["field_err_5"]), g["field_err_5"] <= t.rom_field_err_5),
+        "E1-amp": (pct(g["amp_err"]), g["amp_err"] <= t.rom_amp_err),
+        "E1-freq": (pct(g["freq_err_10"], 2), g["freq_err_10"] <= t.rom_freq_err_10),
+    }
+
+
+def _gate_e2(e2k: dict[str, Any]) -> dict[str, Any]:
+    g = e2k["gates"]
+    lag = g["T2_lag_cycles"]["value"]
+    return {
+        "E2-T1-ratio": (f"{g['T1_ratio_10']['value']:.3f}", g["T1_ratio_10"]["pass"]),
+        "E2-T1-ur": (pct(g["T1_ur_err_10"]["value"], 2), g["T1_ur_err_10"]["pass"]),
+        "E2-T1-cover": (pct(g["T1_ur_contains"]["value"], 0), g["T1_ur_contains"]["pass"]),
+        "E2-T2-lag": (
+            f"{lag:.1f} cycles" if np.isfinite(lag) else "not re-converged",
+            g["T2_lag_cycles"]["pass"],
+        ),
+        "E2-cover-y": (pct(g["coverage_y"]["value"]), g["coverage_y"]["pass"]),
+    }
+
+
+def build_v2(cfg: Config, paths: Paths, gates_now: list[dict[str, Any]]) -> dict[str, Any]:
+    """v2 results, the v1 to v2 gate table and the data-against-method ablation."""
+    d = paths.results / "v2"
+    v1 = _maybe(paths.results / "v1" / "summary.json")
+    e1 = {k: _maybe(d / f"e1_{k}.json") for k in ("v2_8ur", "v2_12ur")}
+    e2 = {k: _maybe(d / f"e2_{k}.json") for k in ("v2_8ur", "v2_12ur")}
+    out: dict[str, Any] = {"available": bool(e1["v2_8ur"] and e2["v2_8ur"])}
+    if not v1 or not out["available"]:
+        return out
+    t = cfg.targets
+    cols = {
+        "v2": (e1["v2_8ur"], e2["v2_8ur"]),
+        "v2_12": (e1["v2_12ur"], e2["v2_12ur"]),
+    }
+    rows = []
+    for g in v1["gates"]:
+        row = {
+            "id": g["id"],
+            "name": g["name"],
+            "target": g["target"],
+            "v1_value": g["value"],
+            "v1_status": g["status"],
+        }
+        for col, (a, b) in cols.items():
+            val, st = g["value"], g["status"]  # E0: same CFD, unchanged
+            if a and g["id"].startswith("E1"):
+                val, ok = _gate_e1(a, "phase_amp", t)[g["id"]]
+                st = "pass" if ok else "FAIL"
+            if b and g["id"].startswith("E2"):
+                val, ok = _gate_e2(b["pa"])[g["id"]]
+                st = "pass" if ok else "FAIL"
+            if (a is None and g["id"].startswith("E1")) or (b is None and g["id"].startswith("E2")):
+                val, st = "n/a", "n/a"
+            row[f"{col}_value"], row[f"{col}_status"] = val, st
+        rows.append(row)
+    out["gate_table"] = rows
+    out["has_12"] = bool(e1["v2_12ur"] and e2["v2_12ur"])
+    out["train_ur_extra"] = cfg.cases.train_ur_extra
+    # ROM and twin numbers for the text
+    out["e1"] = {
+        k: (
+            {m: v for m, v in a["summary"].items()}
+            | {
+                "gates": a["gates"],
+                "reliability": a["reliability"],
+                "train_ur": a["train_ur"],
+                "pod_r": a["phase_amp"]["pod_r"],
+            }
+        )
+        for k, a in e1.items()
+        if a
+    }
+    out["e1_cases"] = {
+        k: [
+            {
+                "label": c["label"],
+                "ur": c["ur"],
+                "field_err_5": {m: v["field_err"]["5"] for m, v in c["models"].items()},
+                "field_err_5_aligned": {
+                    m: v["field_err_aligned"]["5"] for m, v in c["models"].items()
+                },
+            }
+            for c in a["cases"]["interp"]
+        ]
+        for k, a in e1.items()
+        if a
+    }
+    out["e2"] = {}
+    for k, b in e2.items():
+        if not b:
+            continue
+        out["e2"][k] = {"tuning": {kind: b["tuning"][kind]["chosen"] for kind in ("lstm", "pa")}}
+        for kind in ("lstm", "pa"):
+            r = b[kind]
+            out["e2"][k][kind] = {
+                "gates": r["gates"],
+                "virtual_sensing": r["virtual_sensing"],
+                "ensemble_size": r["ensemble_size"],
+                "speed": r["speed"],
+            } | {
+                n: {
+                    q: r[n][q]
+                    for q in (
+                        "summary",
+                        "coverage",
+                        "coverage_curve",
+                        "field_err_twin",
+                        "field_err_open",
+                    )
+                }
+                for n in ("T1", "T2", "T3")
+            }
+    # ablation: interpolation ROM error and twin metrics for each (method, data) cell
+    abl = []
+    v1e2 = _maybe(paths.results / "v1" / "e2_twin.json")
+    v1e1 = _maybe(paths.results / "v1" / "e1_rom.json")
+    if v1e1 and v1e2:
+        abl.append(
+            {
+                "label": "v1: POD-LSTM, v1 filter, 8 values",
+                "field5": v1e1["summary"]["interp"]["pod_lstm"]["field_err"]["5"],
+                "ratio": v1e2["T1"]["summary"]["ratio_median"],
+                "ur_err": v1e2["T1"]["summary"]["ur_err_median"],
+                "lag": v1e2["T2"]["summary"]["lag_median_cycles"],
+                "t2_track": v1e2["T2"]["summary"]["ur_track_err_median"],
+                "cov_y": v1e2["T1"]["coverage"]["y"],
+            }
+        )
+    for k, nlab in (("v2_8ur", "8 values"), ("v2_12ur", "12 values")):
+        if not (e1[k] and e2[k]):
+            continue
+        for kind, rom, lab in (
+            ("lstm", "pod_lstm", "POD-LSTM"),
+            ("pa", "phase_amp", "phase-amplitude"),
+        ):
+            r = e2[k][kind]
+            abl.append(
+                {
+                    "label": f"{lab}, v2 filter, {nlab}",
+                    "field5": e1[k]["summary"]["interp"][rom]["field_err"]["5"],
+                    "ratio": r["T1"]["summary"]["ratio_median"],
+                    "ur_err": r["T1"]["summary"]["ur_err_median"],
+                    "lag": r["T2"]["summary"]["lag_median_cycles"],
+                    "t2_track": r["T2"]["summary"]["ur_track_err_median"],
+                    "cov_y": r["T1"]["coverage"]["y"],
+                }
+            )
+    out["ablation"] = abl
+    return out
 
 
 def runtime_table(
@@ -404,6 +560,9 @@ def make_figures(cfg: Config, paths: Paths, s: dict[str, Any]) -> list[Path]:
                 dpi,
             )
         files += plotting.fig_e2_studies(e2, cfg.twin.coverage_levels, cfg.twin.seeds, out, dpi)
+    v2 = s.get("v2", {})
+    if v2.get("available"):
+        files += _v2_figures(cfg, paths, v2, out, dpi)
     rt = s.get("runtimes", {})
     if "twin_rtf" in rt and "cfd_rtf" in rt:
         rows = [
@@ -420,6 +579,39 @@ def make_figures(cfg: Config, paths: Paths, s: dict[str, Any]) -> list[Path]:
             },
         ]
         files += plotting.fig_speed(rows, out, dpi)
+    return files
+
+
+def _v2_figures(cfg: Config, paths: Paths, v2: dict[str, Any], out: Path, dpi: int) -> list[Path]:
+    files: list[Path] = []
+    resp = [
+        r
+        for r in (_maybe(paths.results / "summary.json") or {})
+        .get("response", {})
+        .get("rows_all", [])
+    ]
+    files += plotting.fig_v2_rom(v2, resp, out, dpi)
+    srp = paths.results / "v2" / "e2_v2_8ur_series.npz"
+    if srp.exists():
+        with np.load(srp) as z:
+            sr = {k: z[k] for k in z.files}
+        spec = {sp.label: sp for sp in campaign_specs(cfg)["truth"]}
+        pr = cfg.sampling.wake_probes[cfg.twin.probes_default[0]]
+        name = "T2"
+        t_change = sr[f"pa_{name}_ts"][0] + spec[name].schedule[0][0]
+        sub = {k[3:]: v for k, v in sr.items() if k.startswith("pa_")}
+        period = read_json(paths.results / "v2" / "e2_v2_8ur.json")["pa"][name]["period"]
+        files += plotting.fig_e2_headline(
+            sub,
+            name,
+            t_change,
+            period,
+            f"at (x, y) = ({pr[0]:g}, {pr[1]:g}) D",
+            out,
+            dpi,
+            fname="fig9_v2_t2",
+            title_suffix=" (v2: phase-amplitude twin)",
+        )
     return files
 
 
