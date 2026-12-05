@@ -365,6 +365,11 @@ downscaling step, in the order they were made. Numbers live in
   release `data-v1`; `make data` downloads them. The run summaries
   (`data/cfd/*.json`), the trained weights (`data/models/`, 15 MB) and all
   results are in the repository.
+- v2: the four extra training runs and the post hoc tight-coupling run were
+  added to the same release (30 arrays, 2.4 GB in total). The v2 weights are
+  in the repository: `data/models/` (62 MB, now including the 8-value
+  phase-amplitude ROM) and `data/models-12ur/` (69 MB, the 12-value data
+  ablation).
 - The stretch goals (neural ODE or Koopman latent model; two degrees of
   freedom) were not attempted: the main gates did not pass, and the compute
   budget was spent.
