@@ -466,3 +466,24 @@ test or truth run was evaluated:
   the stitch and to the true value within a cycle after it.
 - POD-LSTM twin: as v1 (augmented hidden state, h clipped), with N = 100 and
   the tuned Ur step and RTPS.
+
+## v2: evaluation record
+
+- E1 v2 and E2 v2 with the eight v1 training values were each run once, after
+  the configuration commits above (`1e3bd76` for the ROM, `27adb86` for the
+  filter). The v1 models (DMD, POD-LSTM, CAE-LSTM) are the v1 weights; their
+  new phase-aligned errors on the test runs are a re-analysis of the same
+  rollouts.
+- Extra CFD: Ur = 8.65, 4.2, 6.65 and 5.7 ran two at a time from 16:54 to
+  21:17 (4.4 h of wall time, 8.2 h of solver time; median per run 2.1 h).
+  Ur = 4.2 (beating) and 8.65 (outside lock-in) reached the settling cap and
+  are flagged as not settled. All four fitted the 12-hour budget.
+- Data ablation: the POD-LSTM (and DMD) and the phase-amplitude ROM were
+  refitted on the twelve training values (weights in `data/models-12ur/`; the
+  CAE was not retrained, it is not part of the ablation table) and the test
+  and truth runs were evaluated once more with the same, already frozen,
+  filter settings and tuning rule.
+- Post hoc (optional item 5): one free-vibration run at Ur = 5.4 with three
+  outer PIMPLE correctors, the mesh and body moved in each
+  (`scripts/tight_coupling.py`). It started in parallel with the extra runs,
+  slowed them, and was paused until they had finished.
