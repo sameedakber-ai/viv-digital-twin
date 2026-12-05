@@ -25,3 +25,4 @@ data/cfd/*.npz
 data/cfd_*/
 data/models_*/
 results/analytic/
+

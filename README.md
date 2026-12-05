@@ -142,4 +142,10 @@ Measured run times on one laptop CPU (Intel i7-6820HQ, 2 cores, 3 concurrent run
 - Williamson, C.H.K. (1988). Defining a universal and continuous Strouhal-Reynolds number relationship for the laminar vortex shedding of a circular cylinder. Physics of Fluids 31, 2742-2744. https://doi.org/10.1063/1.866978
 - Williamson, C.H.K. (1996). Vortex dynamics in the cylinder wake. Annual Review of Fluid Mechanics 28, 477-539. https://doi.org/10.1146/annurev.fl.28.010196.002401
 
-<!-- Acknowledgements and tooling note: to be written by the author -->
+## Acknowledgements
+
+The CFD model uses OpenFOAM 12 (The OpenFOAM Foundation): the incompressibleFluid solver module, the sixDoFRigidBodyMotion motion solver, blockMesh, mapFields and checkMesh. The reduced-order models and the twin are written in Python with PyTorch (LSTMs and the convolutional autoencoder), NumPy and SciPy (POD, DMD, the ensemble Kalman filter, interpolation and signal analysis), scikit-learn, pandas and Matplotlib (figures). Jinja2 renders the OpenFOAM case templates and the generated documents, PyYAML reads the configuration, Typer provides the command-line interface and threadpoolctl fixes the linear-algebra thread count. The environment is managed with uv; tests use pytest, linting and formatting use Ruff, and GitHub Actions runs both on every push. The simulations ran on Ubuntu 24.04 under WSL2. Benchmark values and literature ranges are taken from the sources listed under References.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
