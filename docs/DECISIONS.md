@@ -411,5 +411,7 @@ section `targets`); no threshold is loosened.
    complete the two-by-two table) is retrained on 12 training values and the
    test and truth runs are evaluated once more.
 
+The plan above was committed in `d92de99`, before any v2 evaluation.
+
 Tuning uses training runs only. T1 to T3 and the test runs are evaluated once
 per frozen configuration; anything else is labelled post hoc.
